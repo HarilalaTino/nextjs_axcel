@@ -9,6 +9,22 @@
     "recruitmentInfo": "This operation consists of requesting a CV database from Axcel Company.",
     "priceInfo": "The price indicated is the cost of our services, excluding administrative costs. Administrative costs are the responsibility of the customer and vary depending on the type of service requested."
   },
+  "CourierCart": {
+    "title": "My cart",
+    "empty": "Your cart is empty.",
+    "remove": "Remove",
+    "close": "Close cart",
+    "quantity": "Quantity",
+    "total": "Total for priced items",
+    "priceToBeProvided": "Price to be provided",
+    "excludingUnpricedItems": "Excluding items that need a quote",
+    "viewCart": "View detailed cart",
+    "continueSelection": "Continue selecting",
+    "detailsDescription": "Review and update the items selected for courier services.",
+    "item": "Item",
+    "lineTotal": "Total",
+    "actions": "Actions"
+  },
   "Nav": {
     "adviceAndAssistance": "Advice and assistance",
     "creation": "Creations",

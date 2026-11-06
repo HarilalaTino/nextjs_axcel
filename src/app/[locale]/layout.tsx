@@ -7,6 +7,7 @@ import { notFound } from "next/dist/client/components/navigation";
 import { getMessages } from "next-intl/server";
 import { NextIntlClientProvider } from "next-intl";
 import ScrollToTop from "@/components/ui/shared/scroll-top";
+import CourierCartProvider from "@/components/ui/shared/courier-cart";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -115,9 +116,11 @@ export default async function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <NextIntlClientProvider messages={messages}>
-          {children}
-          <ScrollToTop />
-          <Footer />
+          <CourierCartProvider>
+            {children}
+            <ScrollToTop />
+            <Footer />
+          </CourierCartProvider>
         </NextIntlClientProvider>
       </body>
     </html>

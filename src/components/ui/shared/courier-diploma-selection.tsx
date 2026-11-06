@@ -3,6 +3,7 @@
 import { Check } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { useCourierCart } from './courier-cart';
 
 type CourierDiplomaOption = {
   slug: string;
@@ -46,6 +47,7 @@ export default function CourierDiplomaSelection({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { items: cartItems, addItem, removeItem, updateQuantity: updateCartQuantity } = useCourierCart();
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
@@ -67,21 +69,42 @@ export default function CourierDiplomaSelection({
   };
 
   const toggleOption = (slug: string) => {
-    const nextSlugs = selectedSlugs.includes(slug)
+    const isSelected = selectedSlugs.includes(slug);
+    const nextSlugs = isSelected
       ? selectedSlugs.filter((selectedSlug) => selectedSlug !== slug)
       : [...selectedSlugs, slug];
 
     setSelectedSlugs(nextSlugs);
     setQuantities((previous) => ({
       ...previous,
-      [slug]: selectedSlugs.includes(slug) ? previous[slug] ?? 1 : 1,
+      [slug]: isSelected ? previous[slug] ?? 1 : 1,
     }));
+    if (isSelected) {
+      removeItem(slug);
+    } else {
+      const option = options.find((item) => item.slug === slug);
+      if (option) {
+        const quantity = cartItems.find((item) => item.slug === slug)?.quantity
+          ?? quantities[slug]
+          ?? 1;
+        addItem({
+          slug,
+          label: option.label,
+          quantity,
+          quantityAware: Boolean(option.quantityAware),
+          unitPriceAr: option.unitPriceAr,
+          pricesByQuantity: option.pricesByQuantity,
+          price: option.price,
+        });
+      }
+    }
     updateUrl(nextSlugs);
   };
 
   const updateQuantity = (slug: string, value: number) => {
     const quantity = Math.max(1, Number.isFinite(value) ? Math.round(value) : 1);
     setQuantities((previous) => ({ ...previous, [slug]: quantity }));
+    if (selectedSlugs.includes(slug)) updateCartQuantity(slug, quantity);
   };
 
   return (
@@ -89,9 +112,11 @@ export default function CourierDiplomaSelection({
       <ul className="mt-4 space-y-3" aria-label="Options de documents">
         {options.map((option) => {
           const selected = selectedSlugs.includes(option.slug);
-          const quantity = quantities[option.slug] ?? 1;
+          const quantity = selected
+            ? cartItems.find((item) => item.slug === option.slug)?.quantity ?? quantities[option.slug] ?? 1
+            : quantities[option.slug] ?? 1;
           const price = getOptionPrice(option, quantity);
-          const displayLabel = option.price ? `${option.label} : ${option.price}` : option.label;
+          const displayLabel = option.price && !price ? `${option.label} : ${option.price}` : option.label;
 
           return (
             <li key={option.slug} className="flex items-start gap-3.5">
@@ -115,6 +140,17 @@ export default function CourierDiplomaSelection({
                   <span className="block">{displayLabel} {price ? `: ${price} ` : ''}</span>
                 </span>
               </label>
+              {selected && (
+                <input
+                  type="number"
+                  min={1}
+                  max={option.pricesByQuantity ? 3 : 100}
+                  value={quantity}
+                  onChange={(event) => updateQuantity(option.slug, Number(event.target.value))}
+                  aria-label={`${option.label} ${quantityLabel}`}
+                  className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-center text-sm text-primary"
+                />
+              )}
             </li>
           );
         })}

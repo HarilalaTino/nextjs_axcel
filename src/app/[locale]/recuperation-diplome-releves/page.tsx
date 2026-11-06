@@ -41,26 +41,31 @@ export default async function CourierDiplomaRetrieval() {
                     slug: "baccalaureate-degree",
                     label: diplomaTranscription("baccDegree.label"),
                     price: diplomaTranscription("baccDegree.price"),
+                    unitPriceAr: 200000,
                   },
                   {
                     slug: "baccalaureate-transcript",
                     label: diplomaTranscription("bacc.label"),
                     price: diplomaTranscription("bacc.price"),
+                    unitPriceAr: 100000,
                   },
                   {
                     slug: "certificate-of-achievement",
                     label: diplomaTranscription("achievementCertificate.label"),
                     price: diplomaTranscription("achievementCertificate.price"),
+                    unitPriceAr: 100000,
                   },
                   {
                     slug: "licence-degree",
                     label: diplomaTranscription("Licence.label"),
                     price: diplomaTranscription("Licence.price"),
+                    unitPriceAr: 200000,
                   },
                   {
                     slug: "masters-degree",
                     label: diplomaTranscription("Master.label"),
                     price: diplomaTranscription("Master.price"),
+                    unitPriceAr: 200000,
                   },
                 ]}
               />

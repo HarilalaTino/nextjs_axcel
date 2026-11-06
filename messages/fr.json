@@ -9,6 +9,22 @@
     "priceInfo": "Le prix indiqué est le coût de nos services, hors frais administratifs. Les frais administratifs sont à la charge du client et varient selon le type de service demandé.",
     "recruitmentInfo": "Cette opération consiste à demander une banque de CV auprès de la société Axcel Company."
   },
+  "CourierCart": {
+    "title": "Mon panier",
+    "empty": "Votre panier est vide.",
+    "remove": "Retirer",
+    "close": "Fermer le panier",
+    "quantity": "Quantité",
+    "total": "Total des articles tarifés",
+    "priceToBeProvided": "Prix à renseigner",
+    "excludingUnpricedItems": "Hors articles dont le prix est à renseigner",
+    "viewCart": "Voir le panier détaillé",
+    "continueSelection": "Continuer ma sélection",
+    "detailsDescription": "Consultez et modifiez les articles sélectionnés pour vos services coursier.",
+    "item": "Article",
+    "lineTotal": "Total",
+    "actions": "Actions"
+  },
   "Nav": {
     "adviceAndAssistance": "Conseils et Assistance",
     "creation": "Créations",

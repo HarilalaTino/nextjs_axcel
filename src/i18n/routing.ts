@@ -19,6 +19,10 @@ export const routing = defineRouting({
       fr: '/devis',
       en: '/quote'
     },
+    '/panier-coursier': {
+      fr: '/panier-coursier',
+      en: '/courier-cart'
+    },
     '/creation': {
       fr: '/creation',
       en: '/creation'
