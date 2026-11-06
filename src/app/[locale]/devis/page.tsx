@@ -259,21 +259,33 @@ const getFrenchOptionLabel = (labelKey: string): string => {
   return typeof value === 'string' ? value : labelKey;
 };
 
-const getOptionPrice = (option: RequestOption, quantity: number, origin: Origin): string | null => {
+const getOptionUnitPrice = (option: RequestOption, quantity: number, origin: Origin): number | null => {
   if (option.pricesByQuantity) {
-    return option.pricesByQuantity[quantity] ? `${option.pricesByQuantity[quantity].toLocaleString('fr-FR')} Ar` : null;
+    const totalPrice = option.pricesByQuantity[quantity];
+    return totalPrice === undefined ? null : totalPrice / quantity;
   }
 
   if (option.pricesByOrigin) {
-    const originPrice = origin === ORIGIN_UNSPECIFIED ? undefined : option.pricesByOrigin[origin];
-    return originPrice ? `${(originPrice * quantity).toLocaleString('fr-FR')} Ar` : null;
+    const displayedOrigin: SelectableOrigin = origin === 'etranger' ? 'etranger' : 'malgache';
+    const originPrice = option.pricesByOrigin[displayedOrigin];
+    return originPrice ?? null;
   }
 
-  if (option.unitPriceAr) {
-    return `${(option.unitPriceAr * quantity).toLocaleString('fr-FR')} Ar`;
+  return option.unitPriceAr ?? null;
+};
+
+const getOptionTotalPrice = (option: RequestOption, quantity: number, origin: Origin): number | null => {
+  if (option.pricesByQuantity) {
+    return option.pricesByQuantity[quantity] ?? null;
   }
 
-  return null;
+  const unitPrice = getOptionUnitPrice(option, quantity, origin);
+  return unitPrice === null ? null : unitPrice * quantity;
+};
+
+const getOptionPrice = (option: RequestOption, quantity: number, origin: Origin): string | null => {
+  const totalPrice = getOptionTotalPrice(option, quantity, origin);
+  return totalPrice === null ? null : `${formaterNombre(totalPrice)} Ar`;
 };
 
 type FieldErrors = Partial<Record<'nom' | 'phone' | 'requestType', string>>;
@@ -757,26 +769,73 @@ export default function QuotePage() {
 
                   {/* Summary of checked requests (all categories combined) */}
                   {form.requestSlugs.length > 0 && (
-                    <ul className="mt-4 flex flex-wrap gap-2" aria-label={t('form.requestType')}>
-                      {ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug)).map((option) => {
-                        const quantity = form.quantities[option.slug] ?? 1;
-                        const price = getOptionPrice(option, quantity, origin);
+                    <section className="mt-4 space-y-3" aria-label={t('form.requestType')}>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                        <table className="w-full min-w-[640px] text-left text-sm text-primary">
+                          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                            <tr>
+                              <th scope="col" className="px-4 py-3 font-semibold">{t('form.label')}</th>
+                              <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.quantity')}</th>
+                              <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.unitPrice')}</th>
+                              <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.lineTotal')}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug)).map((option) => {
+                              const quantity = form.quantities[option.slug] ?? 1;
+                              const unitPrice = getOptionUnitPrice(option, quantity, origin);
+                              const totalPrice = getOptionTotalPrice(option, quantity, origin);
+
+                              return (
+                                <tr key={option.slug}>
+                                  <td className="px-4 py-3 font-medium">{label(option.labelKey)}</td>
+                                  <td className="px-4 py-3 text-right">{quantity}</td>
+                                  {unitPrice === null || totalPrice === null ? (
+                                    <td colSpan={2} className="px-4 py-3 text-right font-medium text-slate-500">
+                                      {t('form.priceToBeProvided')}
+                                    </td>
+                                  ) : (
+                                    <>
+                                      <td className="px-4 py-3 text-right">{formaterNombre(unitPrice)} Ar</td>
+                                      <td className="px-4 py-3 text-right font-semibold">{formaterNombre(totalPrice)} Ar</td>
+                                    </>
+                                  )}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      {(() => {
+                        const selectedOptions = ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug));
+                        const total = selectedOptions.reduce((sum, option) => {
+                          const quantity = form.quantities[option.slug] ?? 1;
+                          return sum + (getOptionTotalPrice(option, quantity, origin) ?? 0);
+                        }, 0);
+                        const hasUnpricedOptions = selectedOptions.some((option) => {
+                          const quantity = form.quantities[option.slug] ?? 1;
+                          return getOptionTotalPrice(option, quantity, origin) === null;
+                        });
 
                         return (
-                          <li
-                            key={option.slug}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-secondary/30 bg-secondary/5 px-3 py-1 text-xs text-primary"
-                          >
-                            <Check className="h-3 w-3 text-secondary" />
-                            {label(option.labelKey)}
-                            {price && <span className="font-semibold">{price}</span>}
-                            <span className="text-slate-500">×{quantity}</span>
-                          </li>
+                          <div className="flex flex-col gap-1 rounded-xl bg-secondary/5 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                            <span className="font-semibold text-primary">{t('form.selectedItemsTotal')}</span>
+                            <span className="font-bold text-primary">
+                              {formaterNombre(total)} Ar
+                              {hasUnpricedOptions && (
+                                <span className="ml-1 text-xs font-normal text-slate-500">
+                                  ({t('form.excludingUnpricedItems')})
+                                </span>
+                              )}
+                            </span>
+                          </div>
                         );
-                      })}
-                      <span className="text-sm text-slate-500 mt-4 flex gap-4 p-4 bg-blue-50 rounded-sm"><Info /> {globalTranslation('priceInfo')}</span>
-
-                    </ul>
+                      })()}
+                      <p className="flex gap-3 rounded-sm bg-blue-50 p-4 text-sm text-slate-500">
+                        <Info className="h-5 w-5 shrink-0" />
+                        {globalTranslation('priceInfo')}
+                      </p>
+                    </section>
                   )}
 
                   {fieldErrors.requestType && <p className="mt-2 text-xs text-red-600">{fieldErrors.requestType}</p>}
