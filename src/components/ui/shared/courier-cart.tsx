@@ -1,12 +1,132 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ShoppingCart, Trash2, X } from 'lucide-react';
+import ReCAPTCHA from 'react-google-recaptcha';
 import { Link } from '@/i18n/navigation';
 
 const CART_STORAGE_KEY = 'axcel-courier-cart';
+const SOURCE_DATABASE_NAME = 'axcel-courier-cart-files';
+const SOURCE_STORE_NAME = 'source-documents';
+const SOURCE_MAX_FILE_SIZE = 2 * 1024 * 1024;
+const SOURCE_ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'application/pdf']);
+
+export type CourierSourceDocument = {
+  id: string;
+  name: string;
+  size: number;
+};
+
+type StoredCourierSourceDocument = CourierSourceDocument & {
+  slug: string;
+  file: Blob;
+};
+
+let sourceDatabasePromise: Promise<IDBDatabase> | null = null;
+
+function getSourceDatabase(): Promise<IDBDatabase> {
+  if (typeof window === 'undefined' || !window.indexedDB) {
+    return Promise.reject(new Error('IndexedDB is unavailable'));
+  }
+
+  if (!sourceDatabasePromise) {
+    sourceDatabasePromise = new Promise<IDBDatabase>((resolve, reject) => {
+      const request = window.indexedDB.open(SOURCE_DATABASE_NAME, 1);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains(SOURCE_STORE_NAME)) {
+          const store = database.createObjectStore(SOURCE_STORE_NAME, { keyPath: 'id' });
+          store.createIndex('slug', 'slug', { unique: false });
+        }
+      };
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+      };
+      request.onerror = () => reject(request.error ?? new Error('Unable to open source document storage'));
+    }).catch((error: unknown) => {
+      sourceDatabasePromise = null;
+      throw error;
+    });
+  }
+
+  return sourceDatabasePromise;
+}
+
+function transactionCompletion(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error ?? new Error('Source document transaction aborted'));
+    transaction.onerror = () => reject(transaction.error ?? new Error('Source document transaction failed'));
+  });
+}
+
+async function getAllSourceDocuments(): Promise<StoredCourierSourceDocument[]> {
+  const database = await getSourceDatabase();
+  const transaction = database.transaction(SOURCE_STORE_NAME, 'readonly');
+  const completed = transactionCompletion(transaction);
+  const request = transaction.objectStore(SOURCE_STORE_NAME).getAll() as IDBRequest<StoredCourierSourceDocument[]>;
+  const documents = await new Promise<StoredCourierSourceDocument[]>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Unable to load source documents'));
+  });
+  await completed;
+  return documents;
+}
+
+export async function getCourierSourceFiles() {
+  const documents = await getAllSourceDocuments();
+  return documents.map(({ slug, name, file }) => ({ slug, name, file }));
+}
+
+async function saveSourceDocuments(slug: string, files: File[]): Promise<CourierSourceDocument[]> {
+  const database = await getSourceDatabase();
+  const transaction = database.transaction(SOURCE_STORE_NAME, 'readwrite');
+  const completed = transactionCompletion(transaction);
+  const store = transaction.objectStore(SOURCE_STORE_NAME);
+  const documents = files.map((file) => ({
+    id: crypto.randomUUID(),
+    slug,
+    name: file.name,
+    size: file.size,
+    file,
+  }));
+  documents.forEach((document) => store.add(document));
+  await completed;
+  return documents.map(({ id, name, size }) => ({ id, name, size }));
+}
+
+async function deleteSourceDocument(id: string): Promise<void> {
+  const database = await getSourceDatabase();
+  const transaction = database.transaction(SOURCE_STORE_NAME, 'readwrite');
+  const completed = transactionCompletion(transaction);
+  transaction.objectStore(SOURCE_STORE_NAME).delete(id);
+  await completed;
+}
+
+async function deleteItemSourceDocuments(slug: string): Promise<void> {
+  const database = await getSourceDatabase();
+  const transaction = database.transaction(SOURCE_STORE_NAME, 'readwrite');
+  const completed = transactionCompletion(transaction);
+  const store = transaction.objectStore(SOURCE_STORE_NAME);
+  const request = store.index('slug').getAllKeys(slug);
+  const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Unable to find source documents'));
+  });
+  keys.forEach((key) => store.delete(key));
+  await completed;
+}
+
+async function clearSourceDocuments(): Promise<void> {
+  const database = await getSourceDatabase();
+  const transaction = database.transaction(SOURCE_STORE_NAME, 'readwrite');
+  const completed = transactionCompletion(transaction);
+  transaction.objectStore(SOURCE_STORE_NAME).clear();
+  await completed;
+}
 
 export type CourierCartItem = {
   slug: string;
@@ -20,9 +140,14 @@ export type CourierCartItem = {
 
 type CourierCartContextValue = {
   items: CourierCartItem[];
+  sourceDocuments: Record<string, CourierSourceDocument[]>;
+  sourceStorageError: boolean;
   addItem: (item: CourierCartItem) => void;
   removeItem: (slug: string) => void;
   updateQuantity: (slug: string, quantity: number) => void;
+  addSourceDocuments: (slug: string, files: File[]) => Promise<void>;
+  removeSourceDocument: (slug: string, id: string) => Promise<void>;
+  clearCart: () => Promise<void>;
 };
 
 const CourierCartContext = createContext<CourierCartContextValue | null>(null);
@@ -59,7 +184,15 @@ function formatPrice(price: number): string {
 }
 
 function CourierCartButton() {
-  const { items, removeItem, updateQuantity } = useCourierCart();
+  const {
+    items,
+    sourceDocuments,
+    sourceStorageError,
+    addSourceDocuments,
+    removeSourceDocument,
+    removeItem,
+    updateQuantity,
+  } = useCourierCart();
   const t = useTranslations('CourierCart');
   const pathname = usePathname();
   const router = useRouter();
@@ -117,6 +250,13 @@ function CourierCartButton() {
                   <li key={item.slug} className="flex items-start gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-primary">{item.label}</p>
+                      <SourceDocumentUpload
+                        slug={item.slug}
+                        documents={sourceDocuments[item.slug] ?? []}
+                        storageError={sourceStorageError}
+                        onUpload={addSourceDocuments}
+                        onRemove={removeSourceDocument}
+                      />
                       <label className="mt-1 flex items-center gap-2 text-xs text-slate-500">
                         {t('quantity')}
                         <input
@@ -184,10 +324,81 @@ function CourierCartButton() {
 }
 
 export function CourierCartDetails() {
-  const { items, removeItem, updateQuantity } = useCourierCart();
+  const {
+    items,
+    sourceDocuments,
+    sourceStorageError,
+    addSourceDocuments,
+    removeSourceDocument,
+    removeItem,
+    updateQuantity,
+    clearCart,
+  } = useCourierCart();
   const t = useTranslations('CourierCart');
   const total = items.reduce((sum, item) => sum + (getItemTotal(item) ?? 0), 0);
   const hasUnpricedItems = items.some((item) => getItemTotal(item) === null);
+  const recaptchaRef = useRef<ReCAPTCHA>(null);
+  const [form, setForm] = useState({
+    nom: '',
+    phone: '',
+    whatsapp: '',
+    email: '',
+    paymentReference: '',
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitError(null);
+    setSubmitted(false);
+    const captchaToken = recaptchaRef.current?.getValue();
+    if (!captchaToken) {
+      setCaptchaError(true);
+      return;
+    }
+    setCaptchaError(false);
+    setIsSubmitting(true);
+
+    try {
+      const sourceFiles = await getCourierSourceFiles();
+      const requestItems = items.map((item) => {
+        const price = getItemTotal(item);
+        return `${item.label} (x${item.quantity})${price === null ? ` : ${item.price || t('priceToBeProvided')}` : ` : ${formatPrice(price)}`}`;
+      });
+      const payload = new FormData();
+      payload.set('courierCart', 'true');
+      payload.set('nom', form.nom.trim());
+      payload.set('phone', form.phone.trim());
+      payload.set('whatsapp', form.whatsapp.trim());
+      payload.set('email', form.email.trim());
+      payload.set('paymentReference', form.paymentReference.trim());
+      payload.set('demande', requestItems.join('\n'));
+      payload.set('origin', 'non-specifie');
+      payload.set('captchaToken', captchaToken);
+      payload.set('attachmentDetails', JSON.stringify(sourceFiles.map(({ slug, name }) => ({
+        itemLabel: items.find((item) => item.slug === slug)?.label ?? slug,
+        filename: name,
+      }))));
+      sourceFiles.forEach(({ name, file }) => payload.append('attachments', file, name));
+
+      const response = await fetch('/api/devis', { method: 'POST', body: payload });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || t('submitError'));
+
+      await clearCart();
+      setForm({ nom: '', phone: '', whatsapp: '', email: '', paymentReference: '' });
+      recaptchaRef.current?.reset();
+      setSubmitted(true);
+    } catch (error) {
+      console.error('Unable to submit the courier cart request.', error);
+      setSubmitError(error instanceof Error ? error.message : t('submitError'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
@@ -203,7 +414,7 @@ export function CourierCartDetails() {
 
       {items.length === 0 ? (
         <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
-          {t('empty')}
+          {submitted ? t('submitSuccess') : t('empty')}
         </p>
       ) : (
         <>
@@ -219,36 +430,49 @@ export function CourierCartDetails() {
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {items.map((item) => (
-                  <tr key={item.slug}>
-                    <td className="px-4 py-3 font-medium">{item.label}</td>
-                    <td className="px-4 py-3 text-right">
-                      <input
-                        type="number"
-                        min={1}
-                        max={item.pricesByQuantity ? 3 : 100}
-                        value={item.quantity}
-                        onChange={(event) => updateQuantity(item.slug, Number(event.target.value))}
-                        aria-label={`${item.label} ${t('quantity')}`}
-                        className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-right"
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold">
-                      {getItemTotal(item) === null
-                        ? item.price || t('priceToBeProvided')
-                        : formatPrice(getItemTotal(item)!)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.slug)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-500 transition hover:bg-red-50 hover:text-red-600"
-                        aria-label={`${t('remove')} ${item.label}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        <span>{t('remove')}</span>
-                      </button>
-                    </td>
-                  </tr>
+                  <Fragment key={item.slug}>
+                    <tr>
+                      <td className="px-4 py-3 font-medium">{item.label}</td>
+                      <td className="px-4 py-3 text-right">
+                        <input
+                          type="number"
+                          min={1}
+                          max={item.pricesByQuantity ? 3 : 100}
+                          value={item.quantity}
+                          onChange={(event) => updateQuantity(item.slug, Number(event.target.value))}
+                          aria-label={`${item.label} ${t('quantity')}`}
+                          className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-right"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold">
+                        {getItemTotal(item) === null
+                          ? item.price || t('priceToBeProvided')
+                          : formatPrice(getItemTotal(item)!)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => removeItem(item.slug)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                          aria-label={`${t('remove')} ${item.label}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          <span>{t('remove')}</span>
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td colSpan={4} className="px-4 pb-4 pt-1">
+                        <SourceDocumentUpload
+                          slug={item.slug}
+                          documents={sourceDocuments[item.slug] ?? []}
+                          storageError={sourceStorageError}
+                          onUpload={addSourceDocuments}
+                          onRemove={removeSourceDocument}
+                        />
+                      </td>
+                    </tr>
+                  </Fragment>
                 ))}
               </tbody>
               <tfoot className="bg-slate-50">
@@ -267,36 +491,192 @@ export function CourierCartDetails() {
               </tfoot>
             </table>
           </div>
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
+            <h2 className="text-xl font-bold text-primary">{t('requestDetails')}</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {([
+                ['nom', 'fullName', 'text', 'name'],
+                ['phone', 'phone', 'tel', 'tel'],
+                ['whatsapp', 'whatsapp', 'tel', 'tel'],
+                ['email', 'email', 'email', 'email'],
+                ['paymentReference', 'paymentReference', 'text', 'off'],
+              ] as const).map(([field, labelKey, type, autoComplete]) => (
+                <label key={field} className="block text-sm font-medium text-primary">
+                  {t(labelKey)}
+                  <input
+                    type={type}
+                    name={field}
+                    value={form[field]}
+                    onChange={(event) => setForm((current) => ({ ...current, [field]: event.target.value }))}
+                    autoComplete={autoComplete}
+                    required
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="max-w-full overflow-hidden">
+              <div className="origin-top-left scale-[0.84] min-[375px]:scale-100">
+                <ReCAPTCHA
+                  ref={recaptchaRef}
+                  sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+                  onChange={() => setCaptchaError(false)}
+                />
+              </div>
+            </div>
+            {captchaError && <p role="alert" className="text-sm text-red-600">{t('captchaRequired')}</p>}
+            {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
+            {submitted && <p role="status" className="text-sm text-green-700">{t('submitSuccess')}</p>}
+            <button
+              type="submit"
+              disabled={isSubmitting || items.length === 0}
+              className="inline-flex w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            >
+              {isSubmitting ? t('submitting') : t('submit')}
+            </button>
+          </form>
         </>
       )}
     </main>
   );
 }
 
+function SourceDocumentUpload({
+  slug,
+  documents,
+  storageError,
+  onUpload,
+  onRemove,
+}: {
+  slug: string;
+  documents: CourierSourceDocument[];
+  storageError: boolean;
+  onUpload: (slug: string, files: File[]) => Promise<void>;
+  onRemove: (slug: string, id: string) => Promise<void>;
+}) {
+  const t = useTranslations('CourierCart');
+  const [error, setError] = useState<'invalidFiles' | 'uploadFailed' | null>(null);
+
+  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    setError(null);
+    if (files.length === 0) return;
+
+    const validFiles = files.filter((file) => {
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      const supportedExtension = ['jpg', 'jpeg', 'png', 'pdf'].includes(extension ?? '');
+      const supportedType = !file.type || SOURCE_ALLOWED_TYPES.has(file.type);
+      return supportedExtension && supportedType && file.size <= SOURCE_MAX_FILE_SIZE;
+    });
+
+    try {
+      if (validFiles.length > 0) await onUpload(slug, validFiles);
+      if (validFiles.length !== files.length) setError('invalidFiles');
+    } catch (uploadError) {
+      console.error(`Unable to save source documents for courier item "${slug}".`, uploadError);
+      setError('uploadFailed');
+    }
+  };
+
+  const handleRemove = async (id: string) => {
+    setError(null);
+    try {
+      await onRemove(slug, id);
+    } catch (removeError) {
+      console.error(`Unable to remove a source document for courier item "${slug}".`, removeError);
+      setError('uploadFailed');
+    }
+  };
+
+  return (
+    <div className="mt-2 space-y-1.5">
+      <label className="block text-xs font-medium text-slate-600">
+        {t('sourceDocuments')}
+        <input
+          type="file"
+          multiple
+          accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+          onChange={handleUpload}
+          className="mt-1 block w-full text-xs text-slate-500 file:mr-2 file:rounded-md file:border-0 file:bg-secondary/10 file:px-2 file:py-1.5 file:text-xs file:font-semibold file:text-secondary hover:file:bg-secondary/20"
+          aria-label={t('sourceDocuments')}
+        />
+      </label>
+      <p className="text-[11px] text-slate-500">{t('sourceDocumentsHelp')}</p>
+      {storageError && <p role="status" className="text-xs text-red-600">{t('storageUnavailable')}</p>}
+      {error && <p role="status" className="text-xs text-red-600">{t(error)}</p>}
+      {documents.length > 0 && (
+        <ul className="space-y-1">
+          {documents.map((document) => (
+            <li key={document.id} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+              <span className="min-w-0 truncate">{document.name}</span>
+              <button
+                type="button"
+                onClick={() => void handleRemove(document.id)}
+                className="shrink-0 text-red-600 hover:underline"
+                aria-label={`${t('remove')} ${document.name}`}
+              >
+                {t('remove')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function CourierCartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CourierCartItem[]>([]);
+  const [sourceDocuments, setSourceDocuments] = useState<Record<string, CourierSourceDocument[]>>({});
+  const [sourceStorageError, setSourceStorageError] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedCart = window.localStorage.getItem(CART_STORAGE_KEY);
-      if (savedCart) {
-        const parsed: unknown = JSON.parse(savedCart);
-        if (!Array.isArray(parsed) || !parsed.every(isCartItem)) {
-          throw new Error('Saved courier cart has an invalid format');
-        }
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setItems(parsed);
-      }
-    } catch (error) {
-      console.error('Unable to load the courier cart from local storage.', error);
+    let active = true;
+    const hydrate = async () => {
       try {
-        window.localStorage.removeItem(CART_STORAGE_KEY);
-      } catch (cleanupError) {
-        console.error('Unable to clear the invalid courier cart from local storage.', cleanupError);
+        const documents = await getAllSourceDocuments();
+        if (active) {
+          setSourceDocuments(documents.reduce<Record<string, CourierSourceDocument[]>>((grouped, document) => {
+            (grouped[document.slug] ??= []).push({ id: document.id, name: document.name, size: document.size });
+            return grouped;
+          }, {}));
+        }
+      } catch (error) {
+        console.error('Unable to load courier source documents.', error);
+        if (active) setSourceStorageError(true);
       }
-    }
-    setIsHydrated(true);
+
+      try {
+        const savedCart = window.localStorage.getItem(CART_STORAGE_KEY);
+        if (savedCart) {
+          const parsed: unknown = JSON.parse(savedCart);
+          if (!Array.isArray(parsed) || !parsed.every(isCartItem)) {
+            throw new Error('Saved courier cart has an invalid format');
+          }
+          if (active) {
+            setItems(parsed);
+          }
+        }
+      } catch (error) {
+        console.error('Unable to load the courier cart from local storage.', error);
+        try {
+          window.localStorage.removeItem(CART_STORAGE_KEY);
+        } catch (cleanupError) {
+          console.error('Unable to clear the invalid courier cart from local storage.', cleanupError);
+        }
+      }
+
+      if (active) {
+        setIsHydrated(true);
+      }
+    };
+    void hydrate();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -319,6 +699,15 @@ export default function CourierCartProvider({ children }: { children: ReactNode 
 
   const removeItem = useCallback((slug: string) => {
     setItems((currentItems) => currentItems.filter((item) => item.slug !== slug));
+    setSourceDocuments((currentDocuments) => {
+      const nextDocuments = { ...currentDocuments };
+      delete nextDocuments[slug];
+      return nextDocuments;
+    });
+    void deleteItemSourceDocuments(slug).catch((error: unknown) => {
+      console.error(`Unable to delete source documents for courier item "${slug}".`, error);
+      setSourceStorageError(true);
+    });
   }, []);
 
   const updateQuantity = useCallback((slug: string, value: number) => {
@@ -332,7 +721,67 @@ export default function CourierCartProvider({ children }: { children: ReactNode 
     }));
   }, []);
 
-  const cart = useMemo(() => ({ items, addItem, removeItem, updateQuantity }), [items, addItem, removeItem, updateQuantity]);
+  const addSourceDocuments = useCallback(async (slug: string, files: File[]) => {
+    try {
+      const savedDocuments = await saveSourceDocuments(slug, files);
+      setSourceDocuments((currentDocuments) => ({
+        ...currentDocuments,
+        [slug]: [...(currentDocuments[slug] ?? []), ...savedDocuments],
+      }));
+      setSourceStorageError(false);
+    } catch (error) {
+      setSourceStorageError(true);
+      throw error;
+    }
+  }, []);
+
+  const removeSourceDocument = useCallback(async (slug: string, id: string) => {
+    try {
+      await deleteSourceDocument(id);
+      setSourceDocuments((currentDocuments) => ({
+        ...currentDocuments,
+        [slug]: (currentDocuments[slug] ?? []).filter((document) => document.id !== id),
+      }));
+      setSourceStorageError(false);
+    } catch (error) {
+      setSourceStorageError(true);
+      throw error;
+    }
+  }, []);
+
+  const clearCart = useCallback(async () => {
+    setItems([]);
+    setSourceDocuments({});
+    try {
+      await clearSourceDocuments();
+      setSourceStorageError(false);
+    } catch (error) {
+      console.error('Unable to clear sent courier source documents.', error);
+      setSourceStorageError(true);
+    }
+  }, []);
+
+  const cart = useMemo(() => ({
+    items,
+    sourceDocuments,
+    sourceStorageError,
+    addItem,
+    removeItem,
+    updateQuantity,
+    addSourceDocuments,
+    removeSourceDocument,
+    clearCart,
+  }), [
+    items,
+    sourceDocuments,
+    sourceStorageError,
+    addItem,
+    removeItem,
+    updateQuantity,
+    addSourceDocuments,
+    removeSourceDocument,
+    clearCart,
+  ]);
 
   return (
     <CourierCartContext.Provider value={cart}>
