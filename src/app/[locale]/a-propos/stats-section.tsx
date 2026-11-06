@@ -91,7 +91,7 @@ export default function StatsSection() {
 
     return (
         <div className="bg-slate-50 py-20 mt-10">
-            <div className="mx-auto wrap px-6 lg:px-8">
+            <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 <p className="mb-3 text-sm font-semibold uppercase tracking-wide text-orange-500">
                     {t("eyebrow")}
                 </p>
@@ -100,10 +100,10 @@ export default function StatsSection() {
                 </h2>
                 <div className="mt-4 h-1 w-16 bg-secondary" />
 
-                <p className=" mt-8 max-w-3xl">
+                <p className=" mt-8 max-w-3xl text-primary/70 sm:text-base">
                     {t("description")}
                 </p>
-                <p className=" mt-4 max-w-3xl">
+                <p className=" mt-4 max-w-3xl text-primary/70 sm:text-base">
                     {t("subtitle")}
                 </p>
 
