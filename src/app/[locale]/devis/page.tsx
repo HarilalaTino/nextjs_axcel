@@ -8,6 +8,7 @@ import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import {
   AlertCircle,
   ArrowRight,
+  BanknoteArrowUp,
   Check,
   CheckCircle2,
   Info,
@@ -20,6 +21,7 @@ import frenchMessages from '../../../../messages/fr.json';
 import TopMenu from '@/components/ui/home/top-menu';
 import NavMenu from '@/components/layout/header';
 import { formaterNombre } from '@/utils/hooks';
+import { useCourierCart } from '@/components/ui/shared/courier-cart';
 
 type Origin = 'malgache' | 'etranger' | 'non-specifie';
 type SelectableOrigin = Exclude<Origin, 'non-specifie'>;
@@ -304,6 +306,7 @@ export default function QuotePage() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { addItem, isHydrated } = useCourierCart();
   const requestedType = searchParams.get('type');
   const requestedRate = searchParams.get('rate');
   const requestedSelected = searchParams.get('selected');
@@ -431,6 +434,29 @@ export default function QuotePage() {
       ...prev,
       quantities: { ...prev.quantities, [slug]: quantity },
     }));
+  };
+
+  const handlePayCourierDirectly = () => {
+    if (!isHydrated) return;
+    const courierCategory = REQUEST_CATALOG.find(
+      (category) => category.key === 'courier',
+    );
+    if (!courierCategory) return;
+
+    courierCategory.options
+      .filter((option) => form.requestSlugs.includes(option.slug))
+      .forEach((option) => {
+        addItem({
+          slug: option.slug,
+          label: label(option.labelKey),
+          quantity: form.quantities[option.slug] ?? 1,
+          quantityAware: Boolean(option.quantityAware),
+          unitPriceAr: option.unitPriceAr,
+          pricesByQuantity: option.pricesByQuantity,
+        });
+      });
+
+    router.push('/panier-coursier');
   };
 
   const handleCategoryClick = (category: RequestCategory) => {
@@ -766,6 +792,21 @@ export default function QuotePage() {
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   )}
+
+                  {currentCategory?.key === 'courier' &&
+                    REQUEST_CATALOG.find((category) => category.key === 'courier')?.options.some(
+                      (option) => form.requestSlugs.includes(option.slug),
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={handlePayCourierDirectly}
+                        disabled={!isHydrated}
+                        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-secondary px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                      >
+                        {t('form.payDirectly')}
+                        <BanknoteArrowUp className="h-6 w-6" />
+                      </button>
+                    )}
 
                   {/* Summary of checked requests (all categories combined) */}
                   {form.requestSlugs.length > 0 && (
