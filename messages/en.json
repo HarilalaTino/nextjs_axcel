@@ -30,6 +30,28 @@
     "uploadFailed": "Unable to save the file. Please try again.",
     "storageUnavailable": "File storage is unavailable in this browser.",
     "requestDetails": "Your contact and payment details",
+    "province": "Province",
+    "arrondissement": "Antananarivo arrondissement",
+    "selectArrondissement": "Select an arrondissement",
+    "arrondissementRequired": "Please select an arrondissement.",
+    "arrondissements": {
+      "tana1": "1st Arrondissement",
+      "tana2": "2nd Arrondissement",
+      "tana3": "3rd Arrondissement",
+      "tana4": "4th Arrondissement",
+      "tana5": "5th Arrondissement",
+      "tana6": "6th Arrondissement"
+    },
+    "provincePricingNote": "Provincial pricing applies to services with a defined rate; other prices remain at Antananarivo rates until updated.",
+    "provinces": {
+      "antananarivo": "Antananarivo",
+      "tamatave": "Tamatave",
+      "fianarantsoa": "Fianarantsoa",
+      "antsirabe": "Antsirabe",
+      "mahajanga": "Mahajanga",
+      "diego": "Diego",
+      "toliara": "Toliara"
+    },
     "fullName": "Full name",
     "phone": "Phone",
     "whatsapp": "WhatsApp",

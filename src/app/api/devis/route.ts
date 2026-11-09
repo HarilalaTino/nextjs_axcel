@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { Buffer } from 'node:buffer';
+import { ANTANANARIVO_ARRONDISSEMENTS } from '@/components/ui/shared/courier-pricing';
 
 const MAX_SOURCE_FILE_SIZE = 2 * 1024 * 1024;
 const SOURCE_FILE_TYPES: Record<string, string> = {
@@ -27,6 +28,25 @@ const ORIGIN_LABELS: Record<string, string> = {
   malgache: 'Malgache',
   etranger: 'Étranger',
   'non-specifie': 'Non spécifiée',
+};
+
+const PROVINCE_LABELS: Record<string, string> = {
+  antananarivo: 'Antananarivo',
+  tamatave: 'Tamatave',
+  fianarantsoa: 'Fianarantsoa',
+  antsirabe: 'Antsirabe',
+  mahajanga: 'Mahajanga',
+  diego: 'Diego',
+  toliara: 'Toliara',
+};
+
+const ARRONDISSEMENT_LABELS: Record<string, string> = {
+  tana1: 'Tana 1',
+  tana2: 'Tana 2',
+  tana3: 'Tana 3',
+  tana4: 'Tana 4',
+  tana5: 'Tana 5',
+  tana6: 'Tana 6',
 };
 
 const escapeHtml = (value: unknown): string =>
@@ -75,6 +95,8 @@ export async function POST(request: NextRequest) {
       captchaToken,
       courierCart,
       paymentReference,
+      province,
+      arrondissement,
       attachmentDetails: rawAttachmentDetails,
     } = body;
 
@@ -91,6 +113,23 @@ export async function POST(request: NextRequest) {
 
     if (isCourierCart && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
       return NextResponse.json({ error: 'Adresse email invalide.' }, { status: 400 });
+    }
+
+    if (isCourierCart && (typeof province !== 'string' || !Object.hasOwn(PROVINCE_LABELS, province))) {
+      return NextResponse.json({ error: 'Province invalide.' }, { status: 400 });
+    }
+
+    if (
+      isCourierCart
+      && (
+        (province === 'antananarivo'
+          && (typeof arrondissement !== 'string' || !ANTANANARIVO_ARRONDISSEMENTS.includes(
+            arrondissement as (typeof ANTANANARIVO_ARRONDISSEMENTS)[number],
+          )))
+        || (province !== 'antananarivo' && arrondissement !== undefined && arrondissement !== '')
+      )
+    ) {
+      return NextResponse.json({ error: 'Arrondissement invalide.' }, { status: 400 });
     }
 
     if (!Object.prototype.hasOwnProperty.call(ORIGIN_LABELS, String(origin))) {
@@ -208,6 +247,8 @@ export async function POST(request: NextRequest) {
         ${whatsapp ? `<p><strong>WhatsApp :</strong> ${escapeHtml(whatsapp)}</p>` : ''}
         ${email ? `<p><strong>Email :</strong> ${escapeHtml(email)}</p>` : ''}
         ${isCourierCart ? `<p><strong>Référence de paiement :</strong> ${escapeHtml(paymentReference)}</p>` : ''}
+        ${isCourierCart ? `<p><strong>Province :</strong> ${escapeHtml(PROVINCE_LABELS[String(province)])}</p>` : ''}
+        ${isCourierCart && province === 'antananarivo' ? `<p><strong>Arrondissement :</strong> ${escapeHtml(ARRONDISSEMENT_LABELS[String(arrondissement)])}</p>` : ''}
         <p><strong>Origine :</strong> ${escapeHtml(originLabel)}</p>
         <p><strong>Type de demande :</strong> ${escapeHtml(requestLabel)}</p>
         <p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>

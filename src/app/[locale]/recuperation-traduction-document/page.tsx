@@ -3,6 +3,7 @@ import TopMenu from "@/components/ui/home/top-menu";
 import ElegantCardWrapper from "@/components/ui/shared/elegant-card-wrapper";
 import CourierDiplomaSelection from "@/components/ui/shared/courier-diploma-selection";
 import CreationPage from "@/components/ui/shared/page-creation";
+import { COURIER_PROVINCE_UNIT_PRICES } from "@/components/ui/shared/courier-pricing";
 import { getTranslations } from "next-intl/server";
 
 
@@ -43,6 +44,7 @@ export default async function TranslationRetrieval() {
                                         label: translationRetrieval("birthCertificateCopy.label"),
                                         quantityAware: true,
                                         unitPriceAr: 30000,
+                                        unitPricesByProvince: COURIER_PROVINCE_UNIT_PRICES["birth-certificate-copy"],
                                     },
                                     {
                                         slug: "marriage-certificate",

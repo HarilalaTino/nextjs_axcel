@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useCourierCart } from './courier-cart';
+import type { CourierProvince } from './courier-pricing';
 
 type CourierDiplomaOption = {
   slug: string;
@@ -11,6 +12,7 @@ type CourierDiplomaOption = {
   price?: string;
   quantityAware?: boolean;
   unitPriceAr?: number;
+  unitPricesByProvince?: Partial<Record<CourierProvince, number>>;
   pricesByQuantity?: Record<number, number>;
 };
 
@@ -26,14 +28,15 @@ const getSelectedSlugs = (value: string | null) =>
     .map((slug) => slug.trim())
     .filter(Boolean);
 
-const getOptionPrice = (option: CourierDiplomaOption, quantity: number) => {
+const getOptionPrice = (option: CourierDiplomaOption, quantity: number, province: CourierProvince) => {
   if (option.pricesByQuantity) {
     const price = option.pricesByQuantity[quantity];
     return price ? `${price.toLocaleString('fr-FR')} Ar` : null;
   }
 
-  if (option.unitPriceAr) {
-    return `${(option.unitPriceAr * quantity).toLocaleString('fr-FR')} Ar`;
+  const unitPrice = option.unitPricesByProvince?.[province] ?? option.unitPriceAr;
+  if (unitPrice) {
+    return `${(unitPrice * quantity).toLocaleString('fr-FR')} Ar`;
   }
 
   return null;
@@ -47,7 +50,13 @@ export default function CourierDiplomaSelection({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { items: cartItems, addItem, removeItem, updateQuantity: updateCartQuantity } = useCourierCart();
+  const {
+    items: cartItems,
+    province,
+    addItem,
+    removeItem,
+    updateQuantity: updateCartQuantity,
+  } = useCourierCart();
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
@@ -93,6 +102,7 @@ export default function CourierDiplomaSelection({
           quantity,
           quantityAware: Boolean(option.quantityAware),
           unitPriceAr: option.unitPriceAr,
+          unitPricesByProvince: option.unitPricesByProvince,
           pricesByQuantity: option.pricesByQuantity,
           price: option.price,
         });
@@ -115,7 +125,7 @@ export default function CourierDiplomaSelection({
           const quantity = selected
             ? cartItems.find((item) => item.slug === option.slug)?.quantity ?? quantities[option.slug] ?? 1
             : quantities[option.slug] ?? 1;
-          const price = getOptionPrice(option, quantity);
+          const price = getOptionPrice(option, quantity, province);
           const displayLabel = option.price && !price ? `${option.label} : ${option.price}` : option.label;
 
           return (
