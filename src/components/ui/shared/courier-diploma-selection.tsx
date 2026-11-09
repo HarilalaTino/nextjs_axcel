@@ -52,6 +52,7 @@ export default function CourierDiplomaSelection({
   const searchParams = useSearchParams();
   const {
     items: cartItems,
+    isHydrated,
     province,
     addItem,
     removeItem,
@@ -61,9 +62,17 @@ export default function CourierDiplomaSelection({
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
   useEffect(() => {
+    if (!isHydrated) return;
+    const urlSlugs = getSelectedSlugs(searchParams.get('type'));
+    const optionSlugs = new Set(options.map((option) => option.slug));
+    const cartSlugs = cartItems
+      .filter((item) => optionSlugs.has(item.slug))
+      .map((item) => item.slug);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedSlugs(getSelectedSlugs(searchParams.get('type')));
-  }, [searchParams]);
+    setSelectedSlugs([...new Set([...urlSlugs, ...cartSlugs])]);
+    // Cart updates are handled by selection handlers; restore only on hydration or navigation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated, options, pathname, searchParams]);
 
   const updateUrl = (slugs: string[]) => {
     const nextParams = new URLSearchParams(searchParams.toString());

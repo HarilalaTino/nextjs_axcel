@@ -245,6 +245,7 @@ export type CourierCartItem = {
 
 type CourierCartContextValue = {
   items: CourierCartItem[];
+  isHydrated: boolean;
   province: CourierProvince;
   setProvince: (province: CourierProvince) => void;
   arrondissement: AntananarivoArrondissement | null;
@@ -1384,6 +1385,7 @@ export default function CourierCartProvider({
   const cart = useMemo(
     () => ({
       items,
+      isHydrated,
       province,
       setProvince,
       arrondissement,
@@ -1399,6 +1401,7 @@ export default function CourierCartProvider({
     }),
     [
       items,
+      isHydrated,
       province,
       setProvince,
       arrondissement,
