@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { ANTANANARIVO_ARRONDISSEMENTS } from '@/components/ui/shared/courier-pricing';
 
 const MAX_SOURCE_FILE_SIZE = 2 * 1024 * 1024;
+const MAX_TOTAL_SOURCE_FILE_SIZE = 25 * 1024 * 1024;
 const SOURCE_FILE_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -165,6 +166,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { error: 'Les pièces jointes doivent être au format JPG, PNG ou PDF et ne pas dépasser 2 Mo chacune.' },
           { status: 400 },
+        );
+      }
+      const totalAttachmentSize = uploadedFiles.reduce(
+        (total, file) => total + file.size,
+        0,
+      );
+      if (totalAttachmentSize > MAX_TOTAL_SOURCE_FILE_SIZE) {
+        return NextResponse.json(
+          { error: 'La taille totale des pièces jointes ne doit pas dépasser 25 Mo.' },
+          { status: 413 },
         );
       }
     }

@@ -15,7 +15,15 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Eye, ShoppingCart, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  CloudUpload,
+  Eye,
+  FileText,
+  ShoppingCart,
+  Trash2,
+  X,
+} from "lucide-react";
 import ReCAPTCHA from "react-google-recaptcha";
 import { Link } from "@/i18n/navigation";
 import {
@@ -32,6 +40,7 @@ const CART_ARRONDISSEMENT_STORAGE_KEY = "axcel-courier-arrondissement";
 const SOURCE_DATABASE_NAME = "axcel-courier-cart-files";
 const SOURCE_STORE_NAME = "source-documents";
 const SOURCE_MAX_FILE_SIZE = 2 * 1024 * 1024;
+const SOURCE_MAX_TOTAL_FILE_SIZE = 25 * 1024 * 1024;
 const SOURCE_ALLOWED_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -48,6 +57,13 @@ type StoredCourierSourceDocument = CourierSourceDocument & {
   slug: string;
   file: Blob;
 };
+
+class SourceDocumentLimitError extends Error {
+  constructor() {
+    super("Total source document size limit exceeded");
+    this.name = "SourceDocumentLimitError";
+  }
+}
 
 let sourceDatabasePromise: Promise<IDBDatabase> | null = null;
 
@@ -150,6 +166,9 @@ async function saveSourceDocuments(
   const transaction = database.transaction(SOURCE_STORE_NAME, "readwrite");
   const completed = transactionCompletion(transaction);
   const store = transaction.objectStore(SOURCE_STORE_NAME);
+  const existingDocumentsRequest = store.getAll() as IDBRequest<
+    StoredCourierSourceDocument[]
+  >;
   const documents = files.map((file) => ({
     id: crypto.randomUUID(),
     slug,
@@ -157,8 +176,28 @@ async function saveSourceDocuments(
     size: file.size,
     file,
   }));
-  documents.forEach((document) => store.add(document));
-  await completed;
+  let exceedsTotalLimit = false;
+  existingDocumentsRequest.onsuccess = () => {
+    const currentTotalSize = existingDocumentsRequest.result.reduce(
+      (total, document) => total + document.size,
+      0,
+    );
+    const newTotalSize =
+      currentTotalSize +
+      documents.reduce((total, document) => total + document.size, 0);
+    if (newTotalSize > SOURCE_MAX_TOTAL_FILE_SIZE) {
+      exceedsTotalLimit = true;
+      transaction.abort();
+      return;
+    }
+    documents.forEach((document) => store.add(document));
+  };
+  try {
+    await completed;
+  } catch (error) {
+    if (exceedsTotalLimit) throw new SourceDocumentLimitError();
+    throw error;
+  }
   return documents.map(({ id, name, size }) => ({ id, name, size }));
 }
 
@@ -402,7 +441,7 @@ function CourierCartButton() {
           <div className="border-t border-slate-200 px-4 py-3">
             <Link
               href="/panier-coursier"
-              className="block rounded-lg bg-secondary px-3 py-2 text-center text-sm font-semibold text-white transition hover:bg-secondary/90"
+              className="block rounded-lg bg-primary px-3 py-2 text-center text-sm font-semibold text-white transition hover:bg-primary/90"
             >
               {t("viewCart")}
             </Link>
@@ -813,9 +852,15 @@ function SourceDocumentUpload({
   onRemove: (slug: string, id: string) => Promise<void>;
 }) {
   const t = useTranslations("CourierCart");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<
-    "invalidFiles" | "uploadFailed" | "viewFailed" | null
+    | "invalidFiles"
+    | "totalSizeExceeded"
+    | "uploadFailed"
+    | "viewFailed"
+    | null
   >(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [preview, setPreview] = useState<{
     name: string;
     url: string;
@@ -836,10 +881,7 @@ function SourceDocumentUpload({
     };
   }, [preview]);
 
-  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const files = Array.from(input.files ?? []);
-    input.value = "";
+  const processFiles = async (files: File[]) => {
     setError(null);
     if (files.length === 0) return;
 
@@ -858,12 +900,29 @@ function SourceDocumentUpload({
       if (validFiles.length > 0) await onUpload(slug, validFiles);
       if (validFiles.length !== files.length) setError("invalidFiles");
     } catch (uploadError) {
+      if (uploadError instanceof SourceDocumentLimitError) {
+        setError("totalSizeExceeded");
+        return;
+      }
       console.error(
         `Unable to save source documents for courier item "${slug}".`,
         uploadError,
       );
       setError("uploadFailed");
     }
+  };
+
+  const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    void processFiles(files);
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    void processFiles(Array.from(event.dataTransfer.files));
   };
 
   const handleRemove = async (id: string) => {
@@ -913,19 +972,58 @@ function SourceDocumentUpload({
   };
 
   return (
-    <div className="mt-2 space-y-1.5">
-      <label className="block text-xs font-medium text-slate-600">
-        {t("sourceDocuments")}
+    <div className="mt-3 space-y-3">
+      <div>
+        <p className="text-sm font-semibold text-primary">
+          {t("sourceDocuments")}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">
+          {t("sourceDocumentsHelp")}
+        </p>
+      </div>
+      <div
+        onDragEnter={(event) => {
+          event.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+            setIsDragging(false);
+          }
+        }}
+        onDrop={handleDrop}
+        className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 sm:p-6 ${
+          isDragging
+            ? "border-primary bg-primary/10"
+            : "border-slate-200 bg-slate-50/70 hover:border-primary/50 hover:bg-primary/[0.03]"
+        }`}
+      >
         <input
+          ref={fileInputRef}
           type="file"
           multiple
           accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
           onChange={handleUpload}
-          className="mt-1 block w-full text-xs text-slate-500 file:mr-2 file:rounded-md file:border-0 file:bg-secondary/10 file:px-2 file:py-1.5 file:text-xs file:font-semibold file:text-secondary hover:file:bg-secondary/20"
+          className="sr-only"
+          tabIndex={-1}
           aria-label={t("sourceDocuments")}
         />
-      </label>
-      <p className="text-[11px] text-slate-500">{t("sourceDocumentsHelp")}</p>
+        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-white text-primary shadow-sm ring-1 ring-slate-200">
+          <CloudUpload className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <p className="mt-3 text-sm font-semibold text-primary">
+          {t("dropFilesHere")}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">{t("or")}</p>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="mt-2 inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+        >
+          {t("browseFiles")}
+        </button>
+      </div>
       {storageError && (
         <p role="status" className="text-xs text-red-600">
           {t("storageUnavailable")}
@@ -937,18 +1035,25 @@ function SourceDocumentUpload({
         </p>
       )}
       {documents.length > 0 && (
-        <ul className="space-y-1">
+        <ul className="space-y-2">
           {documents.map((document) => (
             <li
               key={document.id}
-              className="flex items-center justify-between gap-2 text-xs text-slate-600"
+              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
             >
-              <span className="min-w-0 truncate">{document.name}</span>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 truncate text-xs font-medium text-primary">
+                  {document.name}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() => void handleView(document.id)}
-                  className="inline-flex items-center gap-1 text-secondary hover:underline"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/10"
                   aria-label={`${t("view")} ${document.name}`}
                 >
                   <Eye className="h-3.5 w-3.5" />
@@ -957,9 +1062,10 @@ function SourceDocumentUpload({
                 <button
                   type="button"
                   onClick={() => void handleRemove(document.id)}
-                  className="text-red-600 hover:underline"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
                   aria-label={`${t("remove")} ${document.name}`}
                 >
+                  <Trash2 className="h-3.5 w-3.5" />
                   {t("remove")}
                 </button>
               </div>
@@ -1237,6 +1343,7 @@ export default function CourierCartProvider({
         }));
         setSourceStorageError(false);
       } catch (error) {
+        if (error instanceof SourceDocumentLimitError) throw error;
         setSourceStorageError(true);
         throw error;
       }
