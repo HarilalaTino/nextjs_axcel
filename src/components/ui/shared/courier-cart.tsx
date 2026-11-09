@@ -363,7 +363,7 @@ function CourierCartButton() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-5 right-18 z-50">
       {isOpen && (
         <section
           aria-label={t("title")}
@@ -455,7 +455,7 @@ function CourierCartButton() {
         aria-expanded={isOpen}
         aria-label={`${t("title")} (${items.length})`}
       >
-        <ShoppingCart className="h-5 w-5" />
+        <FileText className="h-5 w-5"  />
         <span>{t("title")}</span>
         <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-secondary">
           {items.length}
@@ -578,9 +578,9 @@ export function CourierCartDetails() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-5xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
       <Link
-        href="/service-coursier"
+        href="/recuperation-traduction-document"
         className="inline-flex items-center gap-2 text-sm font-semibold text-secondary hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
@@ -660,13 +660,13 @@ export function CourierCartDetails() {
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    {t("item")}
+                    {t("documents")}
                   </th>
                   <th
                     scope="col"
                     className="px-4 py-3 text-right font-semibold"
                   >
-                    {t("quantity")}
+                    {t("copy")}
                   </th>
                   <th
                     scope="col"
@@ -700,7 +700,7 @@ export function CourierCartDetails() {
                             )
                           }
                           aria-label={`${item.label} ${t("quantity")}`}
-                          className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-right"
+                          className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-right"
                         />
                       </td>
                       <td className="px-4 py-3 text-right font-semibold">
