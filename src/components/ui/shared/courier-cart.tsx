@@ -12,9 +12,10 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ShoppingCart, Trash2, X } from "lucide-react";
+import { ArrowLeft, Eye, ShoppingCart, Trash2, X } from "lucide-react";
 import ReCAPTCHA from "react-google-recaptcha";
 import { Link } from "@/i18n/navigation";
 import {
@@ -114,6 +115,26 @@ async function getAllSourceDocuments(): Promise<StoredCourierSourceDocument[]> {
   );
   await completed;
   return documents;
+}
+
+async function getSourceDocument(
+  id: string,
+): Promise<StoredCourierSourceDocument | undefined> {
+  const database = await getSourceDatabase();
+  const transaction = database.transaction(SOURCE_STORE_NAME, "readonly");
+  const completed = transactionCompletion(transaction);
+  const request = transaction
+    .objectStore(SOURCE_STORE_NAME)
+    .get(id) as IDBRequest<StoredCourierSourceDocument | undefined>;
+  const document = await new Promise<
+    StoredCourierSourceDocument | undefined
+  >((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error ?? new Error("Unable to load source document"));
+  });
+  await completed;
+  return document;
 }
 
 export async function getCourierSourceFiles() {
@@ -792,9 +813,28 @@ function SourceDocumentUpload({
   onRemove: (slug: string, id: string) => Promise<void>;
 }) {
   const t = useTranslations("CourierCart");
-  const [error, setError] = useState<"invalidFiles" | "uploadFailed" | null>(
-    null,
-  );
+  const [error, setError] = useState<
+    "invalidFiles" | "uploadFailed" | "viewFailed" | null
+  >(null);
+  const [preview, setPreview] = useState<{
+    name: string;
+    url: string;
+    resourceUrl?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!preview) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      URL.revokeObjectURL(preview.url);
+      if (preview.resourceUrl) URL.revokeObjectURL(preview.resourceUrl);
+    };
+  }, [preview]);
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -839,6 +879,39 @@ function SourceDocumentUpload({
     }
   };
 
+  const handleView = async (id: string) => {
+    setError(null);
+    try {
+      const document = await getSourceDocument(id);
+      if (!document) throw new Error("Source document was not found");
+      const isImage = /\.(jpg|jpeg|png)$/i.test(document.name);
+      const resourceUrl = isImage
+        ? URL.createObjectURL(document.file)
+        : undefined;
+      const url = resourceUrl
+        ? URL.createObjectURL(
+            new Blob(
+              [
+                `<html><head><style>html,body{width:100%;height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;background:#fff}img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body><img src="${resourceUrl}" alt=""></body></html>`,
+              ],
+              { type: "text/html" },
+            ),
+          )
+        : URL.createObjectURL(document.file);
+      setPreview({
+        name: document.name,
+        url,
+        resourceUrl,
+      });
+    } catch (viewError) {
+      console.error(
+        `Unable to display a source document for courier item "${slug}".`,
+        viewError,
+      );
+      setError("viewFailed");
+    }
+  };
+
   return (
     <div className="mt-2 space-y-1.5">
       <label className="block text-xs font-medium text-slate-600">
@@ -871,18 +944,64 @@ function SourceDocumentUpload({
               className="flex items-center justify-between gap-2 text-xs text-slate-600"
             >
               <span className="min-w-0 truncate">{document.name}</span>
-              <button
-                type="button"
-                onClick={() => void handleRemove(document.id)}
-                className="shrink-0 text-red-600 hover:underline"
-                aria-label={`${t("remove")} ${document.name}`}
-              >
-                {t("remove")}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleView(document.id)}
+                  className="inline-flex items-center gap-1 text-secondary hover:underline"
+                  aria-label={`${t("view")} ${document.name}`}
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  {t("view")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRemove(document.id)}
+                  className="text-red-600 hover:underline"
+                  aria-label={`${t("remove")} ${document.name}`}
+                >
+                  {t("remove")}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
       )}
+      {preview &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="courier-document-preview-title"
+              className="w-full max-w-4xl rounded-xl bg-white p-4 shadow-xl"
+            >
+              <div className="mb-3 flex items-center justify-between gap-4">
+                <h2
+                  id="courier-document-preview-title"
+                  className="min-w-0 truncate text-sm font-semibold text-primary"
+                >
+                  {preview.name}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setPreview(null)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
+                  aria-label={t("closePreview")}
+                >
+                  <X className="h-4 w-4" />
+                  {t("closePreview")}
+                </button>
+              </div>
+              <iframe
+                src={preview.url}
+                title={preview.name}
+                className="h-[75vh] w-full rounded-md border border-slate-200"
+              />
+            </section>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
