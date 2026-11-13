@@ -6,6 +6,7 @@
     "Malgaches": "Malgaches",
     "Strangers": "Étrangers",
     "or": "ou",
+    "documentsRequired": "Pour chacun des articles, vous devez fournir les documents sources afin de pouvoir traiter votre demande.",
     "priceInfo": "Le prix indiqué est le coût de nos services, hors frais administratifs. Les frais administratifs sont à la charge du client et varient selon le type de service demandé.",
     "recruitmentInfo": "Cette opération consiste à demander une banque de CV auprès de la société Axcel Company."
   },
@@ -39,8 +40,8 @@
     "closePreview": "Fermer l'aperçu",
     "storageUnavailable": "Le stockage des fichiers est indisponible sur ce navigateur.",
     "requestDetails": "Vos coordonnées et le paiement",
-    "province": "Province",
-    "arrondissement": "Arrondissement de Tana",
+    "province": "Vous êtes basé à",
+    "arrondissement": "Arrondissement",
     "selectArrondissement": "Sélectionner un arrondissement",
     "arrondissementRequired": "Veuillez sélectionner un arrondissement.",
     "arrondissements": {
@@ -69,6 +70,10 @@
     "captchaRequired": "Veuillez valider le reCAPTCHA avant l'envoi.",
     "submit": "Envoyer la demande",
     "submitting": "Envoi en cours...",
+    "submissionInProgress": "Votre demande est en cours d’envoi...",
+    "submissionSucceeded": "Demande envoyée",
+    "submissionFailed": "Échec de l’envoi",
+    "returnToCart": "Retourner au panier",
     "submitError": "Impossible d'envoyer votre demande pour le moment.",
     "submitSuccess": "Votre demande et les documents joints ont bien été envoyés."
   },

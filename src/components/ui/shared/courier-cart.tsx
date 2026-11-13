@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -20,6 +21,7 @@ import {
   CloudUpload,
   Eye,
   FileText,
+  Info,
   ShoppingCart,
   Trash2,
   X,
@@ -142,13 +144,13 @@ async function getSourceDocument(
   const request = transaction
     .objectStore(SOURCE_STORE_NAME)
     .get(id) as IDBRequest<StoredCourierSourceDocument | undefined>;
-  const document = await new Promise<
-    StoredCourierSourceDocument | undefined
-  >((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
-      reject(request.error ?? new Error("Unable to load source document"));
-  });
+  const document = await new Promise<StoredCourierSourceDocument | undefined>(
+    (resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () =>
+        reject(request.error ?? new Error("Unable to load source document"));
+    },
+  );
   await completed;
   return document;
 }
@@ -392,7 +394,7 @@ function CourierCartButton() {
                       <p className="text-sm font-medium text-primary">
                         {item.label}
                       </p>
-                     
+
                       <label className="mt-1 flex items-center gap-2 text-xs text-slate-500">
                         {t("quantity")}
                         <input
@@ -456,7 +458,7 @@ function CourierCartButton() {
         aria-expanded={isOpen}
         aria-label={`${t("title")} (${items.length})`}
       >
-        <FileText className="h-5 w-5"  />
+        <FileText className="h-5 w-5" />
         <span>{t("title")}</span>
         <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-secondary">
           {items.length}
@@ -482,6 +484,9 @@ export function CourierCartDetails() {
     setArrondissement,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
+  const globalTranslation = useTranslations("Global");
+  const router = useRouter();
+
   const total = items.reduce(
     (sum, item) => sum + (getItemTotal(item, province) ?? 0),
     0,
@@ -502,11 +507,27 @@ export function CourierCartDetails() {
   const [captchaError, setCaptchaError] = useState(false);
   const [arrondissementError, setArrondissementError] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submissionResult, setSubmissionResult] = useState<{
+    status: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isSubmitting && !submissionResult) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isSubmitting, submissionResult]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitError(null);
     setSubmitted(false);
+    setSubmissionResult(null);
     if (province === "antananarivo" && !arrondissement) {
       setArrondissementError(true);
       return;
@@ -555,8 +576,22 @@ export function CourierCartDetails() {
         method: "POST",
         body: payload,
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || t("submitError"));
+      const data: unknown = await response.json();
+      const serverMessage =
+        typeof data === "object" &&
+        data !== null &&
+        "message" in data &&
+        typeof data.message === "string"
+          ? data.message
+          : null;
+      const serverError =
+        typeof data === "object" &&
+        data !== null &&
+        "error" in data &&
+        typeof data.error === "string"
+          ? data.error
+          : null;
+      if (!response.ok) throw new Error(serverError || t("submitError"));
 
       await clearCart();
       setForm({
@@ -570,12 +605,28 @@ export function CourierCartDetails() {
       setArrondissement(null);
       recaptchaRef.current?.reset();
       setSubmitted(true);
+      setSubmissionResult({
+        status: "success",
+        message: serverMessage || t("submitSuccess"),
+      });
     } catch (error) {
       console.error("Unable to submit the courier cart request.", error);
-      setSubmitError(error instanceof Error ? error.message : t("submitError"));
+      const message =
+        error instanceof Error ? error.message : t("submitError");
+      setSubmitError(message);
+      setSubmissionResult({ status: "error", message });
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmissionReturn = () => {
+    if (submissionResult?.status === "success") {
+      router.push("/fr/recuperation-traduction-document");
+      return;
+    }
+
+    setSubmissionResult(null);
   };
 
   return (
@@ -656,6 +707,10 @@ export function CourierCartDetails() {
               </label>
             )}
           </div>
+          <p className="flex gap-3 rounded-sm bg-blue-50 p-4 text-sm text-slate-500 mt-6">
+            <Info className="h-5 w-5 shrink-0" />
+            {globalTranslation("documentsRequired")}
+          </p>
           <div className="mt-8 overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full min-w-[640px] text-left text-sm text-primary">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
@@ -764,6 +819,7 @@ export function CourierCartDetails() {
           </div>
           <form
             onSubmit={handleSubmit}
+            aria-busy={isSubmitting}
             className="mt-8 space-y-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
           >
             <h2 className="text-xl font-bold text-primary">
@@ -835,6 +891,84 @@ export function CourierCartDetails() {
           </form>
         </>
       )}
+      {(isSubmitting || submissionResult) &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="courier-submit-title"
+              aria-describedby={
+                submissionResult ? "courier-submit-message" : undefined
+              }
+              className="w-full max-w-md rounded-3xl bg-white px-6 py-8 text-center shadow-2xl sm:p-10"
+            >
+              {isSubmitting ? (
+                <>
+                  <Image
+                    src="/giff/axcel_livreur_route_fumee_fleche.gif"
+                    alt=""
+                    width={448}
+                    height={448}
+                    unoptimized
+                    loading="eager"
+                    className="mx-auto h-36 w-36 rounded-2xl object-cover"
+                  />
+                  <h2
+                    id="courier-submit-title"
+                    tabIndex={-1}
+                    autoFocus
+                    className="mt-5 text-lg font-bold text-primary"
+                  >
+                    {t("submissionInProgress")}
+                  </h2>
+                </>
+              ) : (
+                <>
+                  <h2
+                    id="courier-submit-title"
+                    className={`text-xl font-bold ${
+                      submissionResult?.status === "success"
+                        ? "text-green-700"
+                        : "text-red-700"
+                    }`}
+                  >
+                    {t(
+                      submissionResult?.status === "success"
+                        ? "submissionSucceeded"
+                        : "submissionFailed",
+                    )}
+                  </h2>
+                  <p
+                    id="courier-submit-message"
+                    role={
+                      submissionResult?.status === "success"
+                        ? "status"
+                        : "alert"
+                    }
+                    className="mt-3 text-sm text-slate-600"
+                  >
+                    {submissionResult?.message}
+                  </p>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={handleSubmissionReturn}
+                    className="mt-6 inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
+                  >
+                    {t(
+                      submissionResult?.status === "success"
+                        ? "continueSelection"
+                        : "returnToCart",
+                    )}
+                  </button>
+                </>
+              )}
+            </section>
+          </div>,
+          document.body,
+        )}
     </main>
   );
 }
@@ -855,11 +989,7 @@ function SourceDocumentUpload({
   const t = useTranslations("CourierCart");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<
-    | "invalidFiles"
-    | "totalSizeExceeded"
-    | "uploadFailed"
-    | "viewFailed"
-    | null
+    "invalidFiles" | "totalSizeExceeded" | "uploadFailed" | "viewFailed" | null
   >(null);
   const [isDragging, setIsDragging] = useState(false);
   const [preview, setPreview] = useState<{

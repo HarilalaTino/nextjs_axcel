@@ -7,6 +7,7 @@
     "Strangers": "Strangers",
     "or": "or",
     "recruitmentInfo": "This operation consists of requesting a CV database from Axcel Company.",
+    "documentsRequired": "For each of the items, you must provide the source documents in order for your request to be processed.",
     "priceInfo": "The price indicated is the cost of our services, excluding administrative costs. Administrative costs are the responsibility of the customer and vary depending on the type of service requested."
   },
   "CourierCart": {
@@ -39,7 +40,7 @@
     "closePreview": "Close preview",
     "storageUnavailable": "File storage is unavailable in this browser.",
     "requestDetails": "Your contact and payment details",
-    "province": "Province",
+    "province": "You are based in",
     "arrondissement": "Antananarivo arrondissement",
     "selectArrondissement": "Select an arrondissement",
     "arrondissementRequired": "Please select an arrondissement.",
@@ -69,6 +70,10 @@
     "captchaRequired": "Please complete the reCAPTCHA before submitting.",
     "submit": "Send request",
     "submitting": "Sending...",
+    "submissionInProgress": "Your request is being sent...",
+    "submissionSucceeded": "Request sent",
+    "submissionFailed": "Request failed",
+    "returnToCart": "Return to cart",
     "submitError": "Unable to send your request right now.",
     "submitSuccess": "Your request and attached documents have been sent."
   },
