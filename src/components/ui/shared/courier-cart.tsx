@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import ReCAPTCHA from "react-google-recaptcha";
-
+import NextLink from "next/link";
 import { Link } from "@/i18n/navigation";
 import {
   ANTANANARIVO_ARRONDISSEMENTS,
@@ -238,6 +238,7 @@ async function clearSourceDocuments(): Promise<void> {
 export type CourierCartItem = {
   slug: string;
   label: string;
+  href?: string;
   quantity: number;
   quantityAware: boolean;
   unitPriceAr?: number;
@@ -245,6 +246,76 @@ export type CourierCartItem = {
   pricesByQuantity?: Record<number, number>;
   price?: string;
 };
+
+const COURIER_PAGE_PATHS = {
+  diploma: {
+    fr: "/recuperation-diplome-releves",
+    en: "/diploma-and-transcript-collection",
+  },
+  retrieval: {
+    fr: "/recuperation-traduction-document",
+    en: "/recovery-translation-retrieval",
+  },
+  other: {
+    fr: "/toutes-autres-recuperations-et-certifications",
+    en: "/all-other-recoveries-and-certifications",
+  },
+};
+
+const COURIER_ITEM_PAGES: Record<
+  string,
+  (typeof COURIER_PAGE_PATHS)[keyof typeof COURIER_PAGE_PATHS]
+> = {
+  "baccalaureate-degree": COURIER_PAGE_PATHS.diploma,
+  "baccalaureate-transcript": COURIER_PAGE_PATHS.diploma,
+  "certificate-of-achievement": COURIER_PAGE_PATHS.diploma,
+  "licence-degree": COURIER_PAGE_PATHS.diploma,
+  "masters-degree": COURIER_PAGE_PATHS.diploma,
+  "birth-certificate-copy": COURIER_PAGE_PATHS.retrieval,
+  "birth-certificate-translation": COURIER_PAGE_PATHS.retrieval,
+  "marriage-certificate": COURIER_PAGE_PATHS.retrieval,
+  "marriage-certificate-translation": COURIER_PAGE_PATHS.retrieval,
+  "criminal-record-certificate": COURIER_PAGE_PATHS.retrieval,
+  "national-id-certification": COURIER_PAGE_PATHS.retrieval,
+  "nationality-certificate-retrieval": COURIER_PAGE_PATHS.retrieval,
+  "recent-commercial-register-extract": COURIER_PAGE_PATHS.retrieval,
+  "recuperation-acte-et-document-administratif": COURIER_PAGE_PATHS.retrieval,
+  "bank-account-creation": COURIER_PAGE_PATHS.other,
+  "sim-card-creation": COURIER_PAGE_PATHS.other,
+  "fop-equivalence-retrieval": COURIER_PAGE_PATHS.other,
+  "certificate-of-market-authorization": COURIER_PAGE_PATHS.other,
+  "vehicle-registration-card-change": COURIER_PAGE_PATHS.other,
+  "vehicle-mutation": COURIER_PAGE_PATHS.other,
+  "administrative-procedures-for-automobiles": COURIER_PAGE_PATHS.other,
+};
+
+function getCourierItemHref(slug: string, pathname: string): string | undefined {
+  const page = COURIER_ITEM_PAGES[slug];
+  if (!page) return undefined;
+
+  const locale = pathname.split("/")[1] === "en" ? "en" : "fr";
+  return `/${locale}${page[locale]}`;
+}
+
+function CourierCartItemLabel({
+  item,
+  pathname,
+}: {
+  item: CourierCartItem;
+  pathname: string;
+}) {
+  const href = item.href ?? getCourierItemHref(item.slug, pathname);
+  if (!href) return item.label;
+
+  return (
+    <NextLink
+      href={href}
+      className="transition hover:text-secondary hover:underline"
+    >
+      {item.label}
+    </NextLink>
+  );
+}
 
 type CourierCartContextValue = {
   items: CourierCartItem[];
@@ -277,6 +348,10 @@ const isCartItem = (value: unknown): value is CourierCartItem => {
   return (
     typeof item.slug === "string" &&
     typeof item.label === "string" &&
+    (item.href === undefined ||
+      (typeof item.href === "string" &&
+        item.href.startsWith("/") &&
+        !item.href.startsWith("//"))) &&
     typeof item.quantity === "number" &&
     item.quantity >= 1 &&
     typeof item.quantityAware === "boolean" &&
@@ -399,7 +474,7 @@ function CourierCartButton() {
                   <li key={item.slug} className="flex items-start gap-3 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-primary">
-                        {item.label}
+                        <CourierCartItemLabel item={item} pathname={pathname} />
                       </p>
 
                       <label className="mt-1 flex items-center gap-2 text-xs text-slate-500">
@@ -491,6 +566,7 @@ export function CourierCartDetails() {
     setArrondissement,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
+  const pathname = usePathname();
   const globalTranslation = useTranslations("Global");
   const router = useRouter();
 
@@ -748,7 +824,9 @@ export function CourierCartDetails() {
                 {items.map((item) => (
                   <Fragment key={item.slug}>
                     <tr>
-                      <td className="px-4 py-3 font-medium">{item.label}</td>
+                      <td className="px-4 py-3 font-medium">
+                        <CourierCartItemLabel item={item} pathname={pathname} />
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <input
                           type="number"

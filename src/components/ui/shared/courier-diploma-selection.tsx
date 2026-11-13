@@ -111,6 +111,7 @@ export default function CourierDiplomaSelection({
         addItem({
           slug,
           label: option.label,
+          href: pathname,
           quantity,
           quantityAware: Boolean(option.quantityAware),
           unitPriceAr: option.unitPriceAr,
