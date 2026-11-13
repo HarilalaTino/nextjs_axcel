@@ -7,6 +7,7 @@
     "Strangers": "Étrangers",
     "or": "ou",
     "documentsRequired": "Pour chacun des articles, vous devez fournir les documents sources afin de pouvoir traiter votre demande.",
+    "paymentMethodsInfo": "Vous pouvez effectuer le paiement par  mobile money. Veuillez fournir la référence de paiement dans le formulaire ci-dessous puis envoyer la demande.",
     "priceInfo": "Le prix indiqué est le coût de nos services, hors frais administratifs. Les frais administratifs sont à la charge du client et varient selon le type de service demandé.",
     "recruitmentInfo": "Cette opération consiste à demander une banque de CV auprès de la société Axcel Company."
   },
@@ -576,7 +577,7 @@
       "title": "Récupération diplôme, relevé de note, équivalence",
       "description": "Axcel Company vous propose un service rapide et fiable pour récupérer vos documents officiels en toute sécurité.",
       "pleaseSelect": "Veuillez sélectionner le type de document que vous souhaitez récupérer :",
-      "selectionRequired": "Sélectionnez au moins une option avant de demander un devis.",
+      "selectionRequired": "Vous pouvez sélectionner les options ci-dessus",
       "contact": "Nous contacter",
       "quote": "Demander un devis",
       "baccDegree" : {
@@ -605,7 +606,7 @@
       "title": "Récupération et traduction de documents administratifs",
       "description": "Nous proposons des offres de récupération et de traduction de documents administratifs :",
       "pleaseSelect": "Veuillez sélectionner au moins une option avant de demander un devis :",
-      "selectionRequired": "Sélectionnez au moins une option avant de demander un devis.",
+      "selectionRequired": "Vous pouvez sélectionnez les options ci-dessus",
       "contact": "Nous contacter",
       "quote": "Demander un devis",
       "quantity": "Quantité",
@@ -657,7 +658,7 @@
         "description": "Nous mettons à votre disposition un ensemble de services dédiés à la récupération de vos démarches administratives et bancaires. Consultez la liste de nos prestations ci-dessous",
         "contact": "Nous contacter",
         "quote": "Demander un devis",
-        "selectionRequired": "Sélectionnez au moins une option avant de demander un devis.",
+        "selectionRequired": "Vous pouvez sélectionnez les options ci-dessus",
         "payslip": {
           "label": "Fiche de paie",
           "price": "50 000 Ar / fiche"
@@ -681,7 +682,7 @@
         "description": "Nous proposons des services de récupération et de traitement des documents administratifs liés à l'automobile :",
         "contact": "Nous contacter",
         "quote": "Demander un devis",
-        "selectionRequired": "Sélectionnez au moins une option avant de demander un devis.",
+        "selectionRequired": "Vous pouvez sélectionnez les options ci-dessus",
         "vehicleMutation": {
           "label": "Mutation",
           "price": "100 000 Ar"

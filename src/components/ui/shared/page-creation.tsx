@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import Image from 'next/image';
 import { getTranslations } from 'next-intl/server';
 import QueryAwareLink from './query-aware-link';
+import { CourierCartViewLink } from './courier-diploma-selection';
 
 export type TranslationFn = (key: string) => string;
 
@@ -194,16 +195,18 @@ export default async function CreationPage({
                     </Link>
                   )}
 
-                  {!hideDevis && (
+                  {!hideDevis && !requiredSelectionType && (
                     <QueryAwareLink
                       pathname={quoteUrl.pathname}
                       query={quoteUrl.query}
                       preserveQueryParams
-                      requiredSelectionType={requiredSelectionType}
                       className="rounded-md bg-secondary px-5 py-2.5 text-center text-sm font-medium text-white transition-colors hover:bg-secondary/90 sm:w-auto"
                     >
                       {quoteLabel}
                     </QueryAwareLink>
+                  )}
+                  {!hideDevis && requiredSelectionType && (
+                    <CourierCartViewLink />
                   )}
 
                   {overidecta && <div className="w-full sm:w-auto">{overidecta}</div>}
@@ -220,15 +223,18 @@ export default async function CreationPage({
                   {contactLabel}
                 </Link>
 
-                <QueryAwareLink
-                  pathname={quoteUrl.pathname}
-                  query={quoteUrl.query}
-                  preserveQueryParams
-                  requiredSelectionType={requiredSelectionType}
-                  className="rounded-md bg-secondary px-5 py-2.5 text-center text-sm font-medium text-white transition-colors hover:bg-secondary/90 sm:w-auto"
-                >
-                  {quoteLabel}
-                </QueryAwareLink>
+                {requiredSelectionType ? (
+                  <CourierCartViewLink />
+                ) : (
+                  <QueryAwareLink
+                    pathname={quoteUrl.pathname}
+                    query={quoteUrl.query}
+                    preserveQueryParams
+                    className="rounded-md bg-secondary px-5 py-2.5 text-center text-sm font-medium text-white transition-colors hover:bg-secondary/90 sm:w-auto"
+                  >
+                    {quoteLabel}
+                  </QueryAwareLink>
+                )}
               </div>
             )}
 

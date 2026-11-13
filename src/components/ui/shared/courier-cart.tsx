@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import ReCAPTCHA from "react-google-recaptcha";
+
 import { Link } from "@/i18n/navigation";
 import {
   ANTANANARIVO_ARRONDISSEMENTS,
@@ -247,6 +248,10 @@ export type CourierCartItem = {
 
 type CourierCartContextValue = {
   items: CourierCartItem[];
+  isCartOpen: boolean;
+  openCart: () => void;
+  closeCart: () => void;
+  toggleCart: () => void;
   isHydrated: boolean;
   province: CourierProvince;
   setProvince: (province: CourierProvince) => void;
@@ -326,12 +331,14 @@ function CourierCartButton() {
     removeSourceDocument,
     removeItem,
     updateQuantity,
+    isCartOpen,
+    closeCart,
+    toggleCart,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [isOpen, setIsOpen] = useState(false);
   const courierPageSuffixes = [
     "/recuperation-diplome-releves",
     "/diploma-and-transcript-collection",
@@ -367,7 +374,7 @@ function CourierCartButton() {
 
   return (
     <div className="fixed bottom-5 right-18 z-50">
-      {isOpen && (
+      {isCartOpen && (
         <section
           aria-label={t("title")}
           className="mb-3 w-[min(24rem,calc(100vw-2.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
@@ -376,7 +383,7 @@ function CourierCartButton() {
             <h2 className="font-semibold">{t("title")}</h2>
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={closeCart}
               className="rounded p-1 hover:bg-white/10"
               aria-label={t("close")}
             >
@@ -453,9 +460,9 @@ function CourierCartButton() {
       )}
       <button
         type="button"
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={toggleCart}
         className="ml-auto flex items-center gap-2 rounded-full bg-secondary px-4 py-3 font-semibold text-white shadow-lg transition hover:bg-secondary/90"
-        aria-expanded={isOpen}
+        aria-expanded={isCartOpen}
         aria-label={`${t("title")} (${items.length})`}
       >
         <FileText className="h-5 w-5" />
@@ -611,8 +618,7 @@ export function CourierCartDetails() {
       });
     } catch (error) {
       console.error("Unable to submit the courier cart request.", error);
-      const message =
-        error instanceof Error ? error.message : t("submitError");
+      const message = error instanceof Error ? error.message : t("submitError");
       setSubmitError(message);
       setSubmissionResult({ status: "error", message });
     } finally {
@@ -817,6 +823,18 @@ export function CourierCartDetails() {
               </tfoot>
             </table>
           </div>
+          <p className="text-lg mt-8 text-slate-500">
+            {globalTranslation("paymentMethodsInfo")}
+          </p>
+          <Image
+            src="/images/payment/payment.jpeg"
+            alt="payment methods"
+            width={1600}
+            height={1094}
+            sizes="(max-width: 640px) calc(100vw - 2rem), 672px"
+            className="mt-6 h-auto w-full max-w-2xl rounded-xl object-contain"
+          />
+
           <form
             onSubmit={handleSubmit}
             aria-busy={isSubmitting}
@@ -1258,6 +1276,13 @@ export default function CourierCartProvider({
   >({});
   const [sourceStorageError, setSourceStorageError] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const openCart = useCallback(() => setIsCartOpen(true), []);
+  const closeCart = useCallback(() => setIsCartOpen(false), []);
+  const toggleCart = useCallback(
+    () => setIsCartOpen((isOpen) => !isOpen),
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -1515,6 +1540,10 @@ export default function CourierCartProvider({
   const cart = useMemo(
     () => ({
       items,
+      isCartOpen,
+      openCart,
+      closeCart,
+      toggleCart,
       isHydrated,
       province,
       setProvince,
@@ -1531,6 +1560,10 @@ export default function CourierCartProvider({
     }),
     [
       items,
+      isCartOpen,
+      openCart,
+      closeCart,
+      toggleCart,
       isHydrated,
       province,
       setProvince,

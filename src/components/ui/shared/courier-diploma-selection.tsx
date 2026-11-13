@@ -1,8 +1,10 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Link } from '@/i18n/navigation';
 import { useCourierCart } from './courier-cart';
 import type { CourierProvince } from './courier-pricing';
 
@@ -56,6 +58,7 @@ export default function CourierDiplomaSelection({
     province,
     addItem,
     removeItem,
+    openCart,
     updateQuantity: updateCartQuantity,
   } = useCourierCart();
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
@@ -115,6 +118,7 @@ export default function CourierDiplomaSelection({
           pricesByQuantity: option.pricesByQuantity,
           price: option.price,
         });
+        openCart();
       }
     }
     updateUrl(nextSlugs);
@@ -183,5 +187,21 @@ export default function CourierDiplomaSelection({
         </p>
       )}
     </>
+  );
+}
+
+export function CourierCartViewLink() {
+  const { items, isHydrated } = useCourierCart();
+  const t = useTranslations('CourierCart');
+
+  if (!isHydrated || items.length === 0) return null;
+
+  return (
+    <Link
+      href="/panier-coursier"
+      className="rounded-md bg-secondary px-5 py-2.5 text-center text-sm font-medium text-white transition-colors hover:bg-secondary/90 sm:w-auto"
+    >
+      {t('viewCart')}
+    </Link>
   );
 }
