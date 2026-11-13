@@ -302,6 +302,7 @@ const INPUT_ERROR = 'border-red-300 focus:border-red-500 focus:ring-red-100';
 
 export default function QuotePage() {
   const t = useTranslations('QuotePage');
+  const courierTranslation = useTranslations('CourierCart');
   const globalTranslation = useTranslations('Global');
   const pathname = usePathname();
   const router = useRouter();
@@ -541,6 +542,10 @@ export default function QuotePage() {
   };
 
   const currentCategory = visibleCategories.find((category) => category.key === openCategory);
+  const selectedOptions = ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug));
+  const hasCourierQuantity = selectedOptions.some(
+    (option) => option.categoryKey === 'courier' && option.quantityAware,
+  );
   const titleKey = showOrigin ? 'title' : 'noCardsTitle';
   const showRegisteredOffice = form.requestSlugs.some(isRegisteredOfficeAvailable);
 
@@ -754,17 +759,19 @@ export default function QuotePage() {
                                   </span>
                               </span>
                               <span className="flex shrink-0 items-center gap-2">
-                                {option.quantityAware && (
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={option.pricesByQuantity ? 3 : 100}
-                                    value={quantity}
-                                    onChange={(event) => handleQuantityChange(option.slug, Number(event.target.value))}
-                                    onClick={(event) => event.preventDefault()}
-                                    aria-label={`${label(option.labelKey)} ${t('form.quantity')}`}
-                                    className="w-14 rounded-lg border border-slate-200 bg-white pl-4 pr-2 py-1 text-center text-xs text-primary outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-                                  />
+                                {currentCategory?.key === 'courier' && option.quantityAware && (
+                                  <>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={option.pricesByQuantity ? 3 : 100}
+                                      value={quantity}
+                                      onChange={(event) => handleQuantityChange(option.slug, Number(event.target.value))}
+                                      onClick={(event) => event.preventDefault()}
+                                      aria-label={`${label(option.labelKey)} ${courierTranslation('copy')}`}
+                                      className="w-14 rounded-lg border border-slate-200 bg-white pl-4 pr-2 py-1 text-center text-xs text-primary outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                                    />
+                                  </>
                                 )}
                                 <span
                                   aria-hidden="true"
@@ -811,18 +818,23 @@ export default function QuotePage() {
                   {/* Summary of checked requests (all categories combined) */}
                   {form.requestSlugs.length > 0 && (
                     <section className="mt-4 space-y-3" aria-label={t('form.requestType')}>
+                      <p className="font-medium text-slate-500 underline mt-8">{globalTranslation('recapitulation')}</p>
                       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                         <table className="w-full min-w-[640px] text-left text-sm text-primary">
                           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                             <tr>
                               <th scope="col" className="px-4 py-3 font-semibold">{t('form.label')}</th>
-                              <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.quantity')}</th>
+                              {hasCourierQuantity && (
+                                <th scope="col" className="px-4 py-3 text-right font-semibold">
+                                  {courierTranslation('copy')}
+                                </th>
+                              )}
                               <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.unitPrice')}</th>
                               <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.lineTotal')}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
-                            {ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug)).map((option) => {
+                            {selectedOptions.map((option) => {
                               const quantity = form.quantities[option.slug] ?? 1;
                               const unitPrice = getOptionUnitPrice(option, quantity, origin);
                               const totalPrice = getOptionTotalPrice(option, quantity, origin);
@@ -830,8 +842,14 @@ export default function QuotePage() {
                               return (
                                 <tr key={option.slug}>
                                   <td className="px-4 py-3 font-medium">{label(option.labelKey)}</td>
-                                  <td className="px-4 py-3 text-right">{quantity}</td>
-                                  {unitPrice === null || totalPrice === null ? (
+                                  {hasCourierQuantity && (
+                                    <td className="px-4 py-3 text-right">
+                                      {option.categoryKey === 'courier' && option.quantityAware
+                                        ? quantity
+                                        : null}
+                                    </td>
+                                  )}
+                                  {unitPrice === null || totalPrice === null || unitPrice === 0 || totalPrice === 0 ? (
                                     <td colSpan={2} className="px-4 py-3 text-right font-medium text-slate-500">
                                       {t('form.priceToBeProvided')}
                                     </td>
@@ -848,7 +866,6 @@ export default function QuotePage() {
                         </table>
                       </div>
                       {(() => {
-                        const selectedOptions = ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug));
                         const total = selectedOptions.reduce((sum, option) => {
                           const quantity = form.quantities[option.slug] ?? 1;
                           return sum + (getOptionTotalPrice(option, quantity, origin) ?? 0);
@@ -862,11 +879,17 @@ export default function QuotePage() {
                           <div className="flex flex-col gap-1 rounded-xl bg-secondary/5 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                             <span className="font-semibold text-primary">{t('form.selectedItemsTotal')}</span>
                             <span className="font-bold text-primary">
-                              {formaterNombre(total)} Ar
-                              {hasUnpricedOptions && (
-                                <span className="ml-1 text-xs font-normal text-slate-500">
-                                  ({t('form.excludingUnpricedItems')})
-                                </span>
+                              {total === 0 ? (
+                                t('form.priceToBeProvided')
+                              ) : (
+                                <>
+                                  {formaterNombre(total)} Ar
+                                  {hasUnpricedOptions && (
+                                    <span className="ml-1 text-xs font-normal text-slate-500">
+                                      ({t('form.excludingUnpricedItems')})
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </span>
                           </div>
