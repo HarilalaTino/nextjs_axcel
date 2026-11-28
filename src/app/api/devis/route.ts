@@ -3,8 +3,14 @@ import nodemailer from 'nodemailer';
 import { Buffer } from 'node:buffer';
 import { ANTANANARIVO_ARRONDISSEMENTS } from '@/components/ui/shared/courier-pricing';
 
-const MAX_SOURCE_FILE_SIZE = 2 * 1024 * 1024;
+const MAX_SOURCE_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_TOTAL_SOURCE_FILE_SIZE = 25 * 1024 * 1024;
+const DELIVERY_TIME_SLOTS = new Set([
+  "08:00-10:00",
+  "10:00-12:00",
+  "12:00-14:00",
+  "14:00-16:00",
+]);
 const SOURCE_FILE_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -98,6 +104,13 @@ export async function POST(request: NextRequest) {
       paymentReference,
       province,
       arrondissement,
+      deliveryLatitude,
+      deliveryLongitude,
+      deliveryTime,
+      deliveryContactType,
+      deliveryContactName,
+      deliveryContactPhone,
+      deliveryContactEmail,
       attachmentDetails: rawAttachmentDetails,
     } = body;
 
@@ -107,13 +120,60 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Champs requis manquants.' }, { status: 400 });
     }
 
-    const requiredCourierFields = [nom, phone, whatsapp, email, paymentReference];
+    const requiredCourierFields = [
+      nom,
+      phone,
+      whatsapp,
+      email,
+      paymentReference,
+      deliveryTime,
+      deliveryContactName,
+      deliveryContactPhone,
+      deliveryContactEmail,
+    ];
     if (isCourierCart && requiredCourierFields.some((value) => typeof value !== 'string' || !value.trim())) {
       return NextResponse.json({ error: 'Tous les champs du panier coursier sont requis.' }, { status: 400 });
     }
 
     if (isCourierCart && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
       return NextResponse.json({ error: 'Adresse email invalide.' }, { status: 400 });
+    }
+
+    if (
+      isCourierCart
+      && (
+        typeof deliveryLatitude !== 'string'
+        || typeof deliveryLongitude !== 'string'
+        || !Number.isFinite(Number(deliveryLatitude))
+        || !Number.isFinite(Number(deliveryLongitude))
+        || Number(deliveryLatitude) < -90
+        || Number(deliveryLatitude) > 90
+        || Number(deliveryLongitude) < -180
+        || Number(deliveryLongitude) > 180
+      )
+    ) {
+      return NextResponse.json({ error: 'Lieu de livraison invalide.' }, { status: 400 });
+    }
+
+    if (
+      isCourierCart
+      && (
+        typeof deliveryTime !== 'string'
+        || !DELIVERY_TIME_SLOTS.has(deliveryTime)
+        || !['self', 'other'].includes(String(deliveryContactType))
+      )
+    ) {
+      return NextResponse.json({ error: 'Informations de livraison invalides.' }, { status: 400 });
+    }
+
+    if (
+      isCourierCart
+      && (
+        typeof deliveryContactEmail !== 'string'
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(deliveryContactEmail.trim())
+      )
+    ) {
+      return NextResponse.json({ error: 'Email du contact de livraison invalide.' }, { status: 400 });
     }
 
     if (isCourierCart && (typeof province !== 'string' || !Object.hasOwn(PROVINCE_LABELS, province))) {
@@ -164,7 +224,7 @@ export async function POST(request: NextRequest) {
       });
       if (invalidAttachment) {
         return NextResponse.json(
-          { error: 'Les pièces jointes doivent être au format JPG, PNG ou PDF et ne pas dépasser 2 Mo chacune.' },
+          { error: 'Les pièces jointes doivent être au format JPG, PNG ou PDF et ne pas dépasser 5 Mo chacune.' },
           { status: 400 },
         );
       }
@@ -250,6 +310,12 @@ export async function POST(request: NextRequest) {
       )).join('')}</ul>`
       : '<p>Aucune pièce jointe</p>';
 
+    const deliveryLatitudeNumber = Number(deliveryLatitude);
+    const deliveryLongitudeNumber = Number(deliveryLongitude);
+    const deliveryMapUrl = isCourierCart
+      ? `https://www.openstreetmap.org/?mlat=${deliveryLatitudeNumber.toFixed(6)}&mlon=${deliveryLongitudeNumber.toFixed(6)}#map=17/${deliveryLatitudeNumber.toFixed(6)}/${deliveryLongitudeNumber.toFixed(6)}`
+      : '';
+
     const html = `
       <div style="font-family: Arial, sans-serif; line-height: 1.7; color: #152039;">
         <h2 style="margin-bottom: 12px;">Nouvelle demande de devis</h2>
@@ -265,6 +331,17 @@ export async function POST(request: NextRequest) {
         <p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>
         <p><strong>Message :</strong></p>
         <p>${safeMessage}</p>
+        ${isCourierCart ? `
+          <h3>Livraison du dossier</h3>
+          <p><strong>Lieu :</strong> <a href="${escapeHtml(deliveryMapUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir la localisation sur OpenStreetMap</a></p>
+          <p><strong>Coordonnées GPS :</strong> ${deliveryLatitudeNumber.toFixed(6)}, ${deliveryLongitudeNumber.toFixed(6)}</p>
+          <p><strong>Délai prévu :</strong> 5 jours</p>
+          <p><strong>Préférence d'heure :</strong> ${escapeHtml(deliveryTime)}</p>
+          <p><strong>Contact à la livraison :</strong> ${deliveryContactType === 'self' ? 'Le client' : 'Une autre personne'}</p>
+          <p><strong>Nom du contact :</strong> ${escapeHtml(deliveryContactName)}</p>
+          <p><strong>Téléphone du contact :</strong> ${escapeHtml(deliveryContactPhone)}</p>
+          <p><strong>Email du contact :</strong> ${escapeHtml(deliveryContactEmail)}</p>
+        ` : ''}
         ${isCourierCart ? `<p><strong>Documents sources :</strong></p>${safeAttachmentList}` : ''}
       </div>
     `;

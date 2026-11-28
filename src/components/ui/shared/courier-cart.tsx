@@ -22,7 +22,10 @@ import {
   Eye,
   FileText,
   Info,
+  MapPin,
+  Minus,
   MoveRight,
+  Plus,
   ShoppingCart,
   Trash2,
   X,
@@ -55,6 +58,11 @@ export type CourierSourceDocument = {
   id: string;
   name: string;
   size: number;
+};
+
+type CourierDeliveryLocation = {
+  latitude: number;
+  longitude: number;
 };
 
 type StoredCourierSourceDocument = CourierSourceDocument & {
@@ -397,6 +405,253 @@ function formatPrice(price: number): string {
   return `${price.toLocaleString("fr-FR")} Ar`;
 }
 
+const COURIER_DELIVERY_MAP_CENTERS: Record<
+  CourierProvince,
+  CourierDeliveryLocation
+> = {
+  antananarivo: { latitude: -18.8792, longitude: 47.5079 },
+  tamatave: { latitude: -18.1492, longitude: 49.4023 },
+  fianarantsoa: { latitude: -21.4536, longitude: 47.0857 },
+  antsirabe: { latitude: -19.8659, longitude: 47.0333 },
+  mahajanga: { latitude: -15.7167, longitude: 46.3167 },
+  diego: { latitude: -12.2787, longitude: 49.2917 },
+  toliara: { latitude: -23.3515, longitude: 43.6855 },
+};
+
+const COURIER_DELIVERY_TIME_SLOTS = [
+  "08:00-10:00",
+  "10:00-12:00",
+  "12:00-14:00",
+  "14:00-16:00",
+];
+
+function getOpenStreetMapLocationUrl(location: CourierDeliveryLocation) {
+  const latitude = location.latitude.toFixed(6);
+  const longitude = location.longitude.toFixed(6);
+  return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+}
+
+function locationToWorldPixels(
+  location: CourierDeliveryLocation,
+  zoom: number,
+) {
+  const worldSize = 256 * 2 ** zoom;
+  const latitude = Math.max(-85.0511, Math.min(85.0511, location.latitude));
+  const sinLatitude = Math.sin((latitude * Math.PI) / 180);
+  return {
+    x: ((location.longitude + 180) / 360) * worldSize,
+    y:
+      (0.5 -
+        Math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * Math.PI)) *
+      worldSize,
+  };
+}
+
+function worldPixelsToLocation(
+  x: number,
+  y: number,
+  zoom: number,
+): CourierDeliveryLocation {
+  const worldSize = 256 * 2 ** zoom;
+  const normalizedX = ((x % worldSize) + worldSize) % worldSize;
+  const normalizedY = Math.max(0, Math.min(worldSize, y));
+  const longitude = (normalizedX / worldSize) * 360 - 180;
+  const radians = Math.PI - (2 * Math.PI * normalizedY) / worldSize;
+  const latitude = (Math.atan(Math.sinh(radians)) * 180) / Math.PI;
+  return { latitude, longitude };
+}
+
+function CourierDeliveryMap({
+  province,
+  value,
+  onSelect,
+}: {
+  province: CourierProvince;
+  value: CourierDeliveryLocation | null;
+  onSelect: (location: CourierDeliveryLocation) => void;
+}) {
+  const t = useTranslations("CourierCart");
+  const mapRef = useRef<HTMLDivElement>(null);
+  const dragStartRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    centerX: number;
+    centerY: number;
+  } | null>(null);
+  const [center, setCenter] = useState(
+    COURIER_DELIVERY_MAP_CENTERS[province],
+  );
+  const [zoom, setZoom] = useState(14);
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [mapLoadError, setMapLoadError] = useState(false);
+  const centerPixels = locationToWorldPixels(center, zoom);
+  const centerTileX = Math.floor(centerPixels.x / 256);
+  const centerTileY = Math.floor(centerPixels.y / 256);
+  const tileCount = 2 ** zoom;
+  const tiles = [];
+
+  for (let yOffset = -2; yOffset <= 2; yOffset += 1) {
+    for (let xOffset = -2; xOffset <= 2; xOffset += 1) {
+      const tileX = centerTileX + xOffset;
+      const tileY = centerTileY + yOffset;
+      if (tileY < 0 || tileY >= tileCount) continue;
+      const wrappedTileX = ((tileX % tileCount) + tileCount) % tileCount;
+      tiles.push({
+        key: `${zoom}-${tileX}-${tileY}`,
+        src: `https://tile.openstreetmap.org/${zoom}/${wrappedTileX}/${tileY}.png`,
+        left: tileX * 256 - centerPixels.x,
+        top: tileY * 256 - centerPixels.y,
+      });
+    }
+  }
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStartRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      centerX: centerPixels.x,
+      centerY: centerPixels.y,
+    };
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStartRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setDragOffset({
+      x: event.clientX - drag.clientX,
+      y: event.clientY - drag.clientY,
+    });
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStartRef.current;
+    const mapBounds = mapRef.current?.getBoundingClientRect();
+    if (!drag || !mapBounds || drag.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - drag.clientX;
+    const deltaY = event.clientY - drag.clientY;
+    dragStartRef.current = null;
+    setDragOffset({ x: 0, y: 0 });
+
+    if (Math.hypot(deltaX, deltaY) < 4) {
+      onSelect(
+        worldPixelsToLocation(
+          drag.centerX + event.clientX - mapBounds.left - mapBounds.width / 2,
+          drag.centerY + event.clientY - mapBounds.top - mapBounds.height / 2,
+          zoom,
+        ),
+      );
+      return;
+    }
+
+    setCenter(
+      worldPixelsToLocation(
+        drag.centerX - deltaX,
+        drag.centerY - deltaY,
+        zoom,
+      ),
+    );
+  };
+
+  const selectedPixels = value
+    ? locationToWorldPixels(value, zoom)
+    : null;
+
+  return (
+    <div>
+      <div
+        ref={mapRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => {
+          dragStartRef.current = null;
+          setDragOffset({ x: 0, y: 0 });
+        }}
+        className={`relative h-[360px] w-full max-w-3xl touch-none overflow-hidden rounded-xl border border-slate-300 bg-slate-100 ${
+          dragStartRef.current ? "cursor-grabbing" : "cursor-grab"
+        }`}
+        aria-label={t("deliveryMap")}
+      >
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
+          }}
+        >
+          {tiles.map((tile) => (
+            <img
+              key={tile.key}
+              src={tile.src}
+              alt=""
+              draggable={false}
+              onError={() => setMapLoadError(true)}
+              className="absolute h-64 w-64 max-w-none select-none"
+              style={{
+                left: `calc(50% + ${tile.left}px)`,
+                top: `calc(50% + ${tile.top}px)`,
+              }}
+            />
+          ))}
+          {selectedPixels && (
+            <span
+              className="absolute text-red-600 drop-shadow"
+              style={{
+                left: `calc(50% + ${selectedPixels.x - centerPixels.x}px)`,
+                top: `calc(50% + ${selectedPixels.y - centerPixels.y}px)`,
+                transform: "translate(-50%, -100%)",
+              }}
+            >
+              <MapPin className="h-8 w-8 fill-red-100" aria-hidden="true" />
+            </span>
+          )}
+        </div>
+        <div
+          className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setZoom((current) => Math.min(18, current + 1))}
+            disabled={zoom >= 18}
+            className="p-2 text-primary hover:bg-slate-100 disabled:opacity-40"
+            aria-label={t("zoomIn")}
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((current) => Math.max(5, current - 1))}
+            disabled={zoom <= 5}
+            className="border-t border-slate-200 p-2 text-primary hover:bg-slate-100 disabled:opacity-40"
+            aria-label={t("zoomOut")}
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+        </div>
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer"
+          className="absolute bottom-1 right-1 z-10 rounded bg-white/90 px-1.5 py-0.5 text-[10px] text-slate-700 underline"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          © OpenStreetMap
+        </a>
+      </div>
+      {mapLoadError && (
+        <p role="status" className="mt-2 text-sm text-red-600">
+          {t("mapLoadError")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function CourierCartButton() {
   const {
     items,
@@ -594,6 +849,19 @@ export function CourierCartDetails({
     email: "",
     paymentReference: "",
   });
+  const [deliveryStep, setDeliveryStep] = useState<"contact" | "delivery">(
+    "contact",
+  );
+  const [deliveryLocation, setDeliveryLocation] =
+    useState<CourierDeliveryLocation | null>(null);
+  const [deliveryLocationError, setDeliveryLocationError] = useState(false);
+  const [delivery, setDelivery] = useState({
+    time: "",
+    contactType: "self" as "self" | "other",
+    contactName: "",
+    contactPhone: "",
+    contactEmail: "",
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState(false);
@@ -619,9 +887,19 @@ export function CourierCartDetails({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (deliveryStep === "contact") {
+      setDeliveryStep("delivery");
+      return;
+    }
+
     setSubmitError(null);
     setSubmitted(false);
     setSubmissionResult(null);
+    if (!deliveryLocation) {
+      setDeliveryLocationError(true);
+      return;
+    }
+    setDeliveryLocationError(false);
     if (province === "antananarivo" && !arrondissement) {
       setArrondissementError(true);
       return;
@@ -648,6 +926,28 @@ export function CourierCartDetails({
       payload.set("whatsapp", form.whatsapp.trim());
       payload.set("email", form.email.trim());
       payload.set("paymentReference", form.paymentReference.trim());
+      payload.set("deliveryLatitude", String(deliveryLocation.latitude));
+      payload.set("deliveryLongitude", String(deliveryLocation.longitude));
+      payload.set("deliveryTime", delivery.time);
+      payload.set("deliveryContactType", delivery.contactType);
+      payload.set(
+        "deliveryContactName",
+        delivery.contactType === "self"
+          ? form.nom.trim()
+          : delivery.contactName.trim(),
+      );
+      payload.set(
+        "deliveryContactPhone",
+        delivery.contactType === "self"
+          ? form.phone.trim()
+          : delivery.contactPhone.trim(),
+      );
+      payload.set(
+        "deliveryContactEmail",
+        delivery.contactType === "self"
+          ? form.email.trim()
+          : delivery.contactEmail.trim(),
+      );
       payload.set("demande", requestItems.join("\n"));
       payload.set("origin", "non-specifie");
       payload.set("province", province);
@@ -695,6 +995,15 @@ export function CourierCartDetails({
         email: "",
         paymentReference: "",
       });
+      setDeliveryStep("contact");
+      setDeliveryLocation(null);
+      setDelivery({
+        time: "",
+        contactType: "self",
+        contactName: "",
+        contactPhone: "",
+        contactEmail: "",
+      });
       setProvince("antananarivo");
       setArrondissement(null);
       recaptchaRef.current?.reset();
@@ -739,7 +1048,11 @@ export function CourierCartDetails({
           : t("continueSelection")}
       </Link>
       <h1 className="mt-6 text-3xl font-black text-primary">
-        {view === "registration" ? t("registrationTitle") : t("title")}
+        {view === "registration"
+          ? deliveryStep === "contact"
+            ? t("registrationTitle")
+            : t("deliveryTitle")
+          : t("title")}
       </h1>
       {view === "cart" && (
         <p className="mt-2 text-slate-600">{t("detailsDescription")}</p>
@@ -959,53 +1272,201 @@ export function CourierCartDetails({
             className="mt-8 space-y-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
           >
             <h2 className="text-xl font-bold text-primary">
-              {t("requestDetails")}
+              {deliveryStep === "contact"
+                ? t("requestDetails")
+                : t("deliveryTitle")}
             </h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(
-                [
-                  ["nom", "fullName", "text", "name"],
-                  ["phone", "phone", "tel", "tel"],
-                  ["whatsapp", "whatsapp", "tel", "tel"],
-                  ["email", "email", "email", "email"],
-                  ["paymentReference", "paymentReference", "text", "off"],
-                ] as const
-              ).map(([field, labelKey, type, autoComplete]) => (
-                <label
-                  key={field}
-                  className="block text-sm font-medium text-primary"
+            {deliveryStep === "contact" ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(
+                    [
+                      ["nom", "fullName", "text", "name"],
+                      ["phone", "phone", "tel", "tel"],
+                      ["whatsapp", "whatsapp", "tel", "tel"],
+                      ["email", "email", "email", "email"],
+                      ["paymentReference", "paymentReference", "text", "off"],
+                    ] as const
+                  ).map(([field, labelKey, type, autoComplete]) => (
+                    <label
+                      key={field}
+                      className="block text-sm font-medium text-primary"
+                    >
+                      {t(labelKey)}
+                      <input
+                        type={type}
+                        name={field}
+                        value={form[field]}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            [field]: event.target.value,
+                          }))
+                        }
+                        autoComplete={autoComplete}
+                        required
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
                 >
-                  {t(labelKey)}
-                  <input
-                    type={type}
-                    name={field}
-                    value={form[field]}
+                  {t("nextStep")}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-slate-600">
+                  {t("deliveryDescription")}
+                </p>
+                <div className="space-y-3">
+                  <label className="block text-sm font-medium text-primary">
+                    {t("deliveryLocation")}
+                  </label>
+                  <CourierDeliveryMap
+                    province={province}
+                    value={deliveryLocation}
+                    onSelect={(location) => {
+                      setDeliveryLocation(location);
+                      setDeliveryLocationError(false);
+                    }}
+                  />
+                  {deliveryLocation ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      <p className="text-slate-600">
+                        {t("selectedDeliveryLocation")}:{" "}
+                        {deliveryLocation.latitude.toFixed(6)},{" "}
+                        {deliveryLocation.longitude.toFixed(6)}
+                      </p>
+                      <a
+                        href={getOpenStreetMapLocationUrl(deliveryLocation)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-secondary underline"
+                      >
+                        {t("openLocationLink")}
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-500">
+                      {t("selectDeliveryLocation")}
+                    </p>
+                  )}
+                  {deliveryLocationError && (
+                    <p role="alert" className="text-sm text-red-600">
+                      {t("deliveryLocationRequired")}
+                    </p>
+                  )}
+                </div>
+                <label className="block text-sm font-medium text-primary">
+                  {t("deliveryTime")}
+                  <select
+                    value={delivery.time}
                     onChange={(event) =>
-                      setForm((current) => ({
+                      setDelivery((current) => ({
                         ...current,
-                        [field]: event.target.value,
+                        time: event.target.value,
                       }))
                     }
-                    autoComplete={autoComplete}
                     required
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-                  />
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20 sm:max-w-sm"
+                  >
+                    <option value="">{t("selectDeliveryTime")}</option>
+                    {COURIER_DELIVERY_TIME_SLOTS.map((timeSlot) => (
+                      <option key={timeSlot} value={timeSlot}>
+                        {timeSlot.replace("-", " – ")}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-              ))}
-            </div>
-            <div className="max-w-full overflow-hidden">
-              <div className="origin-top-left scale-[0.84] min-[375px]:scale-100">
-                <ReCAPTCHA
-                  ref={recaptchaRef}
-                  sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
-                  onChange={() => setCaptchaError(false)}
-                />
-              </div>
-            </div>
-            {captchaError && (
-              <p role="alert" className="text-sm text-red-600">
-                {t("captchaRequired")}
-              </p>
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-semibold text-primary">
+                    {t("deliveryContact")}
+                  </legend>
+                  <div className="flex flex-wrap gap-4 text-sm">
+                    {(["self", "other"] as const).map((contactType) => (
+                      <label
+                        key={contactType}
+                        className="inline-flex items-center gap-2"
+                      >
+                        <input
+                          type="radio"
+                          name="deliveryContactType"
+                          value={contactType}
+                          checked={delivery.contactType === contactType}
+                          onChange={() =>
+                            setDelivery((current) => ({
+                              ...current,
+                              contactType,
+                            }))
+                          }
+                          className="accent-secondary"
+                        />
+                        {t(
+                          contactType === "self"
+                            ? "contactMe"
+                            : "contactOther",
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                  {delivery.contactType === "self" ? (
+                    <p className="text-sm text-slate-600">
+                      {t("deliveryContactUsesClientInfo")}
+                    </p>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {(
+                        [
+                          ["contactName", "fullName", "text", "name"],
+                          ["contactPhone", "phone", "tel", "tel"],
+                          ["contactEmail", "email", "email", "email"],
+                        ] as const
+                      ).map(([field, labelKey, type, autoComplete]) => (
+                        <label
+                          key={field}
+                          className="block text-sm font-medium text-primary"
+                        >
+                          {t(labelKey)}
+                          <input
+                            type={type}
+                            value={delivery[field]}
+                            onChange={(event) =>
+                              setDelivery((current) => ({
+                                ...current,
+                                [field]: event.target.value,
+                              }))
+                            }
+                            autoComplete={autoComplete}
+                            required
+                            className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+                <p className="rounded-lg bg-blue-50 p-4 text-sm text-slate-600">
+                  {t("deliveryNote")}
+                </p>
+                <div className="max-w-full overflow-hidden">
+                  <div className="origin-top-left scale-[0.84] min-[375px]:scale-100">
+                    <ReCAPTCHA
+                      ref={recaptchaRef}
+                      sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!}
+                      onChange={() => setCaptchaError(false)}
+                    />
+                  </div>
+                </div>
+                {captchaError && (
+                  <p role="alert" className="text-sm text-red-600">
+                    {t("captchaRequired")}
+                  </p>
+                )}
+              </>
             )}
             {submitError && (
               <p role="alert" className="text-sm text-red-600">
@@ -1017,13 +1478,24 @@ export function CourierCartDetails({
                 {t("submitSuccess")}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={isSubmitting || items.length === 0}
-              className="inline-flex w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-            >
-              {isSubmitting ? t("submitting") : t("submit")}
-            </button>
+            {deliveryStep === "delivery" && (
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDeliveryStep("contact")}
+                  className="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50"
+                >
+                  {t("previousStep")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting || items.length === 0}
+                  className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSubmitting ? t("submitting") : t("submit")}
+                </button>
+              </div>
+            )}
           </form>
         </>
       )}
