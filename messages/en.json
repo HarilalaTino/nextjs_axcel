@@ -69,7 +69,7 @@
     "selectDeliveryLocation": "Click the map to choose a location. Drag to move the map and use + or − to zoom.",
     "selectedDeliveryLocation": "Selected coordinates",
     "deliveryLocationRequired": "Please choose a delivery location on the map.",
-    "openLocationLink": "Open in OpenStreetMap",
+    "openLocationLink": "Open in Google Maps",
     "mapLoadError": "Unable to load the map. Check your connection and try again.",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",

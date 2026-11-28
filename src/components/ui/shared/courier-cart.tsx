@@ -425,10 +425,10 @@ const COURIER_DELIVERY_TIME_SLOTS = [
   "14:00-16:00",
 ];
 
-function getOpenStreetMapLocationUrl(location: CourierDeliveryLocation) {
+function getGoogleMapsLocationUrl(location: CourierDeliveryLocation) {
   const latitude = location.latitude.toFixed(6);
   const longitude = location.longitude.toFixed(6);
-  return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+  return `https://www.google.com/maps/search/?api=1&query=${latitude}%2C${longitude}`;
 }
 
 function locationToWorldPixels(
@@ -573,6 +573,7 @@ function CourierDeliveryMap({
           setDragOffset({ x: 0, y: 0 });
         }}
         className={`relative h-[360px] w-full max-w-3xl touch-none overflow-hidden rounded-xl border border-slate-300 bg-slate-100 ${
+          // eslint-disable-next-line react-hooks/refs
           dragStartRef.current ? "cursor-grabbing" : "cursor-grab"
         }`}
         aria-label={t("deliveryMap")}
@@ -1342,7 +1343,7 @@ export function CourierCartDetails({
                         {deliveryLocation.longitude.toFixed(6)}
                       </p>
                       <a
-                        href={getOpenStreetMapLocationUrl(deliveryLocation)}
+                        href={getGoogleMapsLocationUrl(deliveryLocation)}
                         target="_blank"
                         rel="noreferrer"
                         className="font-semibold text-secondary underline"

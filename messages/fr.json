@@ -69,7 +69,7 @@
     "selectDeliveryLocation": "Cliquez sur la carte pour choisir le lieu. Faites-la glisser pour vous déplacer et utilisez + ou − pour zoomer.",
     "selectedDeliveryLocation": "Coordonnées choisies",
     "deliveryLocationRequired": "Veuillez choisir un lieu de livraison sur la carte.",
-    "openLocationLink": "Ouvrir sur OpenStreetMap",
+    "openLocationLink": "Ouvrir sur Google Maps",
     "mapLoadError": "Impossible de charger la carte. Vérifiez votre connexion puis réessayez.",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",

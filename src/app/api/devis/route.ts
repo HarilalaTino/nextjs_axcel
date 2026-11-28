@@ -313,7 +313,7 @@ export async function POST(request: NextRequest) {
     const deliveryLatitudeNumber = Number(deliveryLatitude);
     const deliveryLongitudeNumber = Number(deliveryLongitude);
     const deliveryMapUrl = isCourierCart
-      ? `https://www.openstreetmap.org/?mlat=${deliveryLatitudeNumber.toFixed(6)}&mlon=${deliveryLongitudeNumber.toFixed(6)}#map=17/${deliveryLatitudeNumber.toFixed(6)}/${deliveryLongitudeNumber.toFixed(6)}`
+      ? `https://www.google.com/maps/search/?api=1&query=${deliveryLatitudeNumber.toFixed(6)}%2C${deliveryLongitudeNumber.toFixed(6)}`
       : '';
 
     const html = `
@@ -333,7 +333,7 @@ export async function POST(request: NextRequest) {
         <p>${safeMessage}</p>
         ${isCourierCart ? `
           <h3>Livraison du dossier</h3>
-          <p><strong>Lieu :</strong> <a href="${escapeHtml(deliveryMapUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir la localisation sur OpenStreetMap</a></p>
+          <p><strong>Lieu :</strong> <a href="${escapeHtml(deliveryMapUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir la localisation sur Google Maps</a></p>
           <p><strong>Coordonnées GPS :</strong> ${deliveryLatitudeNumber.toFixed(6)}, ${deliveryLongitudeNumber.toFixed(6)}</p>
           <p><strong>Délai prévu :</strong> 5 jours</p>
           <p><strong>Préférence d'heure :</strong> ${escapeHtml(deliveryTime)}</p>
