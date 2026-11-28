@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { Buffer } from 'node:buffer';
-import { ANTANANARIVO_ARRONDISSEMENTS } from '@/components/ui/shared/courier-pricing';
+import {
+  COURIER_COMMUNES,
+  COURIER_PROVINCES,
+  requiresCourierCommune,
+  type CourierCommune,
+  type CourierProvince,
+} from '@/components/ui/shared/courier-pricing';
 
 const MAX_SOURCE_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_TOTAL_SOURCE_FILE_SIZE = 25 * 1024 * 1024;
-const DELIVERY_TIME_SLOTS = new Set([
-  "08:00-10:00",
-  "10:00-12:00",
-  "12:00-14:00",
-  "14:00-16:00",
-]);
 const SOURCE_FILE_TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -23,8 +23,47 @@ type AttachmentDetail = {
   filename: string;
 };
 
+type CourierItemLocation = {
+  slug: string;
+  label: string;
+  province: CourierProvince;
+  commune: CourierCommune | null;
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isCourierItemLocation = (value: unknown): value is CourierItemLocation => {
+  if (!isRecord(value)) return false;
+  const province = COURIER_PROVINCES.find((option) => option === value.province);
+  const commune =
+    value.commune === null
+      ? null
+      : COURIER_COMMUNES.find((option) => option === value.commune);
+
+  return (
+    typeof value.slug === 'string'
+    && value.slug.trim() !== ''
+    && typeof value.label === 'string'
+    && value.label.trim() !== ''
+    && province !== undefined
+    && (
+      requiresCourierCommune(value.slug, province)
+        ? commune !== undefined
+        : value.commune === null
+    )
+  );
+};
+
+const isValidDeliveryTimeRange = (
+  startTime: unknown,
+  endTime: unknown,
+): boolean =>
+  typeof startTime === 'string'
+  && typeof endTime === 'string'
+  && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)
+  && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(endTime)
+  && endTime > startTime;
 
 const safeAttachmentFilename = (value: string): string => {
   const filename = value.split(/[\\/]/).pop()?.replace(/[\u0000-\u001f\u007f]/g, '').trim();
@@ -43,17 +82,8 @@ const PROVINCE_LABELS: Record<string, string> = {
   fianarantsoa: 'Fianarantsoa',
   antsirabe: 'Antsirabe',
   mahajanga: 'Mahajanga',
-  diego: 'Diego',
+  antiranana: 'Antiranana',
   toliara: 'Toliara',
-};
-
-const ARRONDISSEMENT_LABELS: Record<string, string> = {
-  tana1: 'Tana 1',
-  tana2: 'Tana 2',
-  tana3: 'Tana 3',
-  tana4: 'Tana 4',
-  tana5: 'Tana 5',
-  tana6: 'Tana 6',
 };
 
 const escapeHtml = (value: unknown): string =>
@@ -102,11 +132,11 @@ export async function POST(request: NextRequest) {
       captchaToken,
       courierCart,
       paymentReference,
-      province,
-      arrondissement,
+      courierItemLocations: rawCourierItemLocations,
       deliveryLatitude,
       deliveryLongitude,
-      deliveryTime,
+      deliveryStartTime,
+      deliveryEndTime,
       deliveryContactType,
       deliveryContactName,
       deliveryContactPhone,
@@ -126,7 +156,8 @@ export async function POST(request: NextRequest) {
       whatsapp,
       email,
       paymentReference,
-      deliveryTime,
+      deliveryStartTime,
+      deliveryEndTime,
       deliveryContactName,
       deliveryContactPhone,
       deliveryContactEmail,
@@ -158,8 +189,7 @@ export async function POST(request: NextRequest) {
     if (
       isCourierCart
       && (
-        typeof deliveryTime !== 'string'
-        || !DELIVERY_TIME_SLOTS.has(deliveryTime)
+        !isValidDeliveryTimeRange(deliveryStartTime, deliveryEndTime)
         || !['self', 'other'].includes(String(deliveryContactType))
       )
     ) {
@@ -176,21 +206,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Email du contact de livraison invalide.' }, { status: 400 });
     }
 
-    if (isCourierCart && (typeof province !== 'string' || !Object.hasOwn(PROVINCE_LABELS, province))) {
-      return NextResponse.json({ error: 'Province invalide.' }, { status: 400 });
-    }
+    let courierItemLocations: CourierItemLocation[] = [];
+    if (isCourierCart) {
+      let parsedLocations: unknown;
+      try {
+        parsedLocations = JSON.parse(String(rawCourierItemLocations ?? ''));
+      } catch {
+        return NextResponse.json({ error: 'Localisations des dossiers invalides.' }, { status: 400 });
+      }
 
-    if (
-      isCourierCart
-      && (
-        (province === 'antananarivo'
-          && (typeof arrondissement !== 'string' || !ANTANANARIVO_ARRONDISSEMENTS.includes(
-            arrondissement as (typeof ANTANANARIVO_ARRONDISSEMENTS)[number],
-          )))
-        || (province !== 'antananarivo' && arrondissement !== undefined && arrondissement !== '')
-      )
-    ) {
-      return NextResponse.json({ error: 'Arrondissement invalide.' }, { status: 400 });
+      if (
+        !Array.isArray(parsedLocations)
+        || parsedLocations.length === 0
+        || !parsedLocations.every(isCourierItemLocation)
+        || new Set(parsedLocations.map((location) => location.slug)).size !== parsedLocations.length
+      ) {
+        return NextResponse.json({ error: 'Chaque dossier doit avoir une province valide et les dossiers concernés une commune valide.' }, { status: 400 });
+      }
+      courierItemLocations = parsedLocations;
     }
 
     if (!Object.prototype.hasOwnProperty.call(ORIGIN_LABELS, String(origin))) {
@@ -310,6 +343,12 @@ export async function POST(request: NextRequest) {
       )).join('')}</ul>`
       : '<p>Aucune pièce jointe</p>';
 
+    const safeCourierItemLocations = courierItemLocations.length > 0
+      ? `<ul>${courierItemLocations.map((location) => (
+        `<li><strong>${escapeHtml(toSingleLine(location.label))}</strong> — ${escapeHtml(PROVINCE_LABELS[location.province])}${location.commune ? ` — Commune : ${escapeHtml(location.commune)}` : ''}</li>`
+      )).join('')}</ul>`
+      : '';
+
     const deliveryLatitudeNumber = Number(deliveryLatitude);
     const deliveryLongitudeNumber = Number(deliveryLongitude);
     const deliveryMapUrl = isCourierCart
@@ -324,8 +363,7 @@ export async function POST(request: NextRequest) {
         ${whatsapp ? `<p><strong>WhatsApp :</strong> ${escapeHtml(whatsapp)}</p>` : ''}
         ${email ? `<p><strong>Email :</strong> ${escapeHtml(email)}</p>` : ''}
         ${isCourierCart ? `<p><strong>Référence de paiement :</strong> ${escapeHtml(paymentReference)}</p>` : ''}
-        ${isCourierCart ? `<p><strong>Province :</strong> ${escapeHtml(PROVINCE_LABELS[String(province)])}</p>` : ''}
-        ${isCourierCart && province === 'antananarivo' ? `<p><strong>Arrondissement :</strong> ${escapeHtml(ARRONDISSEMENT_LABELS[String(arrondissement)])}</p>` : ''}
+        ${isCourierCart ? `<h3>Localisation par dossier</h3>${safeCourierItemLocations}` : ''}
         <p><strong>Origine :</strong> ${escapeHtml(originLabel)}</p>
         <p><strong>Type de demande :</strong> ${escapeHtml(requestLabel)}</p>
         <p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>
@@ -336,7 +374,7 @@ export async function POST(request: NextRequest) {
           <p><strong>Lieu :</strong> <a href="${escapeHtml(deliveryMapUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir la localisation sur Google Maps</a></p>
           <p><strong>Coordonnées GPS :</strong> ${deliveryLatitudeNumber.toFixed(6)}, ${deliveryLongitudeNumber.toFixed(6)}</p>
           <p><strong>Délai prévu :</strong> 5 jours</p>
-          <p><strong>Préférence d'heure :</strong> ${escapeHtml(deliveryTime)}</p>
+          <p><strong>Préférence d'heure :</strong> de ${escapeHtml(deliveryStartTime)} à ${escapeHtml(deliveryEndTime)}</p>
           <p><strong>Contact à la livraison :</strong> ${deliveryContactType === 'self' ? 'Le client' : 'Une autre personne'}</p>
           <p><strong>Nom du contact :</strong> ${escapeHtml(deliveryContactName)}</p>
           <p><strong>Téléphone du contact :</strong> ${escapeHtml(deliveryContactPhone)}</p>

@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   Camera,
   CloudUpload,
   Eye,
@@ -34,16 +35,15 @@ import ReCAPTCHA from "react-google-recaptcha";
 import NextLink from "next/link";
 import { Link } from "@/i18n/navigation";
 import {
-  ANTANANARIVO_ARRONDISSEMENTS,
+  COURIER_COMMUNES,
   COURIER_PROVINCES,
   COURIER_PROVINCE_UNIT_PRICES,
-  type AntananarivoArrondissement,
+  requiresCourierCommune,
+  type CourierCommune,
   type CourierProvince,
 } from "./courier-pricing";
 
 const CART_STORAGE_KEY = "axcel-courier-cart";
-const CART_PROVINCE_STORAGE_KEY = "axcel-courier-province";
-const CART_ARRONDISSEMENT_STORAGE_KEY = "axcel-courier-arrondissement";
 const SOURCE_DATABASE_NAME = "axcel-courier-cart-files";
 const SOURCE_STORE_NAME = "source-documents";
 const SOURCE_MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -254,6 +254,8 @@ export type CourierCartItem = {
   unitPricesByProvince?: Partial<Record<CourierProvince, number>>;
   pricesByQuantity?: Record<number, number>;
   price?: string;
+  province?: CourierProvince | null;
+  commune?: CourierCommune | null;
 };
 
 const COURIER_PAGE_PATHS = {
@@ -333,12 +335,8 @@ type CourierCartContextValue = {
   closeCart: () => void;
   toggleCart: () => void;
   isHydrated: boolean;
-  province: CourierProvince;
-  setProvince: (province: CourierProvince) => void;
-  arrondissement: AntananarivoArrondissement | null;
-  setArrondissement: (
-    arrondissement: AntananarivoArrondissement | null,
-  ) => void;
+  setItemProvince: (slug: string, province: CourierProvince | null) => void;
+  setItemCommune: (slug: string, commune: CourierCommune | null) => void;
   sourceDocuments: Record<string, CourierSourceDocument[]>;
   sourceStorageError: boolean;
   addItem: (item: CourierCartItem) => void;
@@ -377,7 +375,15 @@ const isCartItem = (value: unknown): value is CourierCartItem => {
         item.pricesByQuantity !== null &&
         Object.values(item.pricesByQuantity).every(
           (price) => typeof price === "number",
-        )))
+        ))) &&
+    (item.province === undefined ||
+      item.province === null ||
+      (typeof item.province === "string" &&
+        COURIER_PROVINCES.includes(item.province as CourierProvince))) &&
+    (item.commune === undefined ||
+      item.commune === null ||
+      (typeof item.commune === "string" &&
+        COURIER_COMMUNES.includes(item.commune as CourierCommune)))
   );
 };
 
@@ -401,6 +407,10 @@ function getItemTotal(
   return unitPrice === undefined ? null : unitPrice * item.quantity;
 }
 
+function getItemProvince(item: CourierCartItem): CourierProvince {
+  return item.province ?? "antananarivo";
+}
+
 function formatPrice(price: number): string {
   return `${price.toLocaleString("fr-FR")} Ar`;
 }
@@ -414,16 +424,9 @@ const COURIER_DELIVERY_MAP_CENTERS: Record<
   fianarantsoa: { latitude: -21.4536, longitude: 47.0857 },
   antsirabe: { latitude: -19.8659, longitude: 47.0333 },
   mahajanga: { latitude: -15.7167, longitude: 46.3167 },
-  diego: { latitude: -12.2787, longitude: 49.2917 },
+  antiranana: { latitude: -12.2787, longitude: 49.2917 },
   toliara: { latitude: -23.3515, longitude: 43.6855 },
 };
-
-const COURIER_DELIVERY_TIME_SLOTS = [
-  "08:00-10:00",
-  "10:00-12:00",
-  "12:00-14:00",
-  "14:00-16:00",
-];
 
 function getGoogleMapsLocationUrl(location: CourierDeliveryLocation) {
   const latitude = location.latitude.toFixed(6);
@@ -656,7 +659,6 @@ function CourierDeliveryMap({
 function CourierCartButton() {
   const {
     items,
-    province,
     sourceDocuments,
     sourceStorageError,
     addSourceDocuments,
@@ -684,11 +686,11 @@ function CourierCartButton() {
     return null;
 
   const total = items.reduce(
-    (sum, item) => sum + (getItemTotal(item, province) ?? 0),
+    (sum, item) => sum + (getItemTotal(item, getItemProvince(item)) ?? 0),
     0,
   );
   const hasUnpricedItems = items.some(
-    (item) => getItemTotal(item, province) === null,
+    (item) => getItemTotal(item, getItemProvince(item)) === null,
   );
   const handleRemove = (slug: string) => {
     removeItem(slug);
@@ -751,9 +753,11 @@ function CourierCartButton() {
                         />
                       </label>
                       <p className="mt-1 text-xs font-medium text-slate-600">
-                        {getItemTotal(item, province) === null
+                        {getItemTotal(item, getItemProvince(item)) === null
                           ? item.price || t("priceToBeProvided")
-                          : formatPrice(getItemTotal(item, province)!)}
+                          : formatPrice(
+                              getItemTotal(item, getItemProvince(item))!,
+                            )}
                       </p>
                     </div>
                     <button
@@ -814,9 +818,8 @@ export function CourierCartDetails({
 }) {
   const {
     items,
-    province,
-    setProvince,
-    arrondissement,
+    setItemProvince,
+    setItemCommune,
     sourceDocuments,
     sourceStorageError,
     addSourceDocuments,
@@ -824,7 +827,6 @@ export function CourierCartDetails({
     removeItem,
     updateQuantity,
     clearCart,
-    setArrondissement,
     isHydrated,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
@@ -833,15 +835,28 @@ export function CourierCartDetails({
   const router = useRouter();
 
   const total = items.reduce(
-    (sum, item) => sum + (getItemTotal(item, province) ?? 0),
+    (sum, item) => sum + (getItemTotal(item, getItemProvince(item)) ?? 0),
     0,
   );
   const hasUnpricedItems = items.some(
-    (item) => getItemTotal(item, province) === null,
+    (item) => getItemTotal(item, getItemProvince(item)) === null,
+  );
+  const hasCommuneItems = items.some((item) =>
+    requiresCourierCommune(item.slug, item.province),
   );
   const missingSourceDocumentSlugs = items
     .filter((item) => !sourceDocuments[item.slug]?.length)
     .map((item) => item.slug);
+  const missingCourierLocationSlugs = items
+    .filter(
+      (item) =>
+        !item.province ||
+        (requiresCourierCommune(item.slug, item.province) && !item.commune),
+    )
+    .map((item) => item.slug);
+  const isOutsideDeliveryZone = items.some(
+    (item) => item.province && item.province !== "antananarivo",
+  );
   const recaptchaRef = useRef<ReCAPTCHA>(null);
   const [form, setForm] = useState({
     nom: "",
@@ -856,8 +871,10 @@ export function CourierCartDetails({
   const [deliveryLocation, setDeliveryLocation] =
     useState<CourierDeliveryLocation | null>(null);
   const [deliveryLocationError, setDeliveryLocationError] = useState(false);
+  const [deliveryTimeError, setDeliveryTimeError] = useState(false);
   const [delivery, setDelivery] = useState({
-    time: "",
+    startTime: "",
+    endTime: "",
     contactType: "self" as "self" | "other",
     contactName: "",
     contactPhone: "",
@@ -866,7 +883,8 @@ export function CourierCartDetails({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState(false);
-  const [arrondissementError, setArrondissementError] = useState(false);
+  const [showCourierLocationsRequired, setShowCourierLocationsRequired] =
+    useState(false);
   const [showSourceDocumentsRequired, setShowSourceDocumentsRequired] =
     useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -889,6 +907,10 @@ export function CourierCartDetails({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (deliveryStep === "contact") {
+      if (missingCourierLocationSlugs.length > 0) {
+        setShowCourierLocationsRequired(true);
+        return;
+      }
       setDeliveryStep("delivery");
       return;
     }
@@ -896,16 +918,25 @@ export function CourierCartDetails({
     setSubmitError(null);
     setSubmitted(false);
     setSubmissionResult(null);
+    if (
+      !delivery.startTime ||
+      !delivery.endTime ||
+      delivery.endTime <= delivery.startTime
+    ) {
+      setDeliveryTimeError(true);
+      return;
+    }
+    setDeliveryTimeError(false);
     if (!deliveryLocation) {
       setDeliveryLocationError(true);
       return;
     }
     setDeliveryLocationError(false);
-    if (province === "antananarivo" && !arrondissement) {
-      setArrondissementError(true);
+    if (missingCourierLocationSlugs.length > 0) {
+      setShowCourierLocationsRequired(true);
       return;
     }
-    setArrondissementError(false);
+    setShowCourierLocationsRequired(false);
     const captchaToken = recaptchaRef.current?.getValue();
     if (!captchaToken) {
       setCaptchaError(true);
@@ -917,7 +948,7 @@ export function CourierCartDetails({
     try {
       const sourceFiles = await getCourierSourceFiles();
       const requestItems = items.map((item) => {
-        const price = getItemTotal(item, province);
+        const price = getItemTotal(item, getItemProvince(item));
         return `${item.label} (x${item.quantity})${price === null ? ` : ${item.price || t("priceToBeProvided")}` : ` : ${formatPrice(price)}`}`;
       });
       const payload = new FormData();
@@ -929,7 +960,8 @@ export function CourierCartDetails({
       payload.set("paymentReference", form.paymentReference.trim());
       payload.set("deliveryLatitude", String(deliveryLocation.latitude));
       payload.set("deliveryLongitude", String(deliveryLocation.longitude));
-      payload.set("deliveryTime", delivery.time);
+      payload.set("deliveryStartTime", delivery.startTime);
+      payload.set("deliveryEndTime", delivery.endTime);
       payload.set("deliveryContactType", delivery.contactType);
       payload.set(
         "deliveryContactName",
@@ -951,8 +983,17 @@ export function CourierCartDetails({
       );
       payload.set("demande", requestItems.join("\n"));
       payload.set("origin", "non-specifie");
-      payload.set("province", province);
-      if (arrondissement) payload.set("arrondissement", arrondissement);
+      payload.set(
+        "courierItemLocations",
+        JSON.stringify(
+          items.map((item) => ({
+            slug: item.slug,
+            label: item.label,
+            province: item.province,
+            commune: item.commune ?? null,
+          })),
+        ),
+      );
       payload.set("captchaToken", captchaToken);
       payload.set(
         "attachmentDetails",
@@ -999,14 +1040,13 @@ export function CourierCartDetails({
       setDeliveryStep("contact");
       setDeliveryLocation(null);
       setDelivery({
-        time: "",
+        startTime: "",
+        endTime: "",
         contactType: "self",
         contactName: "",
         contactPhone: "",
         contactEmail: "",
       });
-      setProvince("antananarivo");
-      setArrondissement(null);
       recaptchaRef.current?.reset();
       setSubmitted(true);
       setSubmissionResult({
@@ -1034,7 +1074,7 @@ export function CourierCartDetails({
   };
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-7xl pt-8 pb-12 ">
       <Link
         href={
           view === "registration"
@@ -1065,72 +1105,12 @@ export function CourierCartDetails({
         </p>
       ) : view === "cart" ? (
         <>
-          <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
-            <label className="block text-sm font-semibold text-primary sm:w-1/3">
-              {t("province")}
-              <select
-                value={province}
-                onChange={(event) => {
-                  setProvince(event.target.value as CourierProvince);
-                  setArrondissementError(false);
-                }}
-                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 font-normal outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-              >
-                {COURIER_PROVINCES.map((provinceOption) => (
-                  <option key={provinceOption} value={provinceOption}>
-                    {t(`provinces.${provinceOption}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {province === "antananarivo" && (
-              <label className="block text-sm font-semibold text-primary sm:w-1/3">
-                {t("arrondissement")}
-                <select
-                  value={arrondissement ?? ""}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setArrondissement(
-                      ANTANANARIVO_ARRONDISSEMENTS.find(
-                        (option) => option === value,
-                      ) ?? null,
-                    );
-                    setArrondissementError(false);
-                  }}
-                  aria-invalid={arrondissementError}
-                  aria-describedby={
-                    arrondissementError ? "arrondissement-error" : undefined
-                  }
-                  className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 font-normal outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-                >
-                  <option value="">{t("selectArrondissement")}</option>
-                  {ANTANANARIVO_ARRONDISSEMENTS.map((arrondissementOption) => (
-                    <option
-                      key={arrondissementOption}
-                      value={arrondissementOption}
-                    >
-                      {t(`arrondissements.${arrondissementOption}`)}
-                    </option>
-                  ))}
-                </select>
-                {arrondissementError && (
-                  <span
-                    id="arrondissement-error"
-                    role="alert"
-                    className="mt-1 block text-xs font-normal text-red-600"
-                  >
-                    {t("arrondissementRequired")}
-                  </span>
-                )}
-              </label>
-            )}
-          </div>
           <p className="flex gap-3 rounded-sm bg-blue-50 p-4 text-sm text-slate-500 mt-6">
             <Info className="h-5 w-5 shrink-0" />
             {globalTranslation("documentsRequired")}
           </p>
           <div className="mt-8 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="w-full min-w-[960px] text-left text-sm text-primary">
+            <table className="w-full min-w-[1320px] text-left text-sm text-primary">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
                   <th scope="col" className="w-72 px-3 py-3 font-semibold">
@@ -1139,6 +1119,14 @@ export function CourierCartDetails({
                   <th scope="col" className="px-4 py-3 font-semibold">
                     {t("documents")}
                   </th>
+                  <th scope="col" className="w-56 px-4 py-3 font-semibold">
+                    {t("province")}
+                  </th>
+                  {hasCommuneItems && (
+                    <th scope="col" className="w-56 px-4 py-3 font-semibold">
+                      {t("commune")}
+                    </th>
+                  )}
                   <th
                     scope="col"
                     className="px-4 py-3 text-right font-semibold"
@@ -1178,6 +1166,78 @@ export function CourierCartDetails({
                     <td className="px-4 py-3 align-top font-medium">
                       <CourierCartItemLabel item={item} pathname={pathname} />
                     </td>
+                    <td className="px-4 py-3 align-top">
+                      <label className="block text-xs font-semibold text-primary">
+                        <span className="sr-only">{t("province")}</span>
+                        <select
+                          value={item.province ?? ""}
+                          onChange={(event) =>
+                            setItemProvince(
+                              item.slug,
+                              COURIER_PROVINCES.find(
+                                (option) => option === event.target.value,
+                              ) ?? null,
+                            )
+                          }
+                          aria-label={`${item.label}: ${t("province")}`}
+                          aria-required="true"
+                          aria-invalid={
+                            showCourierLocationsRequired && !item.province
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 font-normal outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                        >
+                          <option value="">{t("selectProvince")}</option>
+                          {COURIER_PROVINCES.map((provinceOption) => (
+                            <option key={provinceOption} value={provinceOption}>
+                              {t(`provinces.${provinceOption}`)}
+                            </option>
+                          ))}
+                        </select>
+                        {showCourierLocationsRequired && !item.province && (
+                          <span role="alert" className="mt-1 block text-xs font-normal text-red-600">
+                            {t("provinceRequired")}
+                          </span>
+                        )}
+                      </label>
+                    </td>
+                    {hasCommuneItems && (
+                      <td className="px-4 py-3 align-top">
+                        {requiresCourierCommune(item.slug, item.province) && (
+                          <label className="block text-xs font-semibold text-primary">
+                            <span className="sr-only">{t("commune")}</span>
+                            <select
+                              value={item.commune ?? ""}
+                              onChange={(event) =>
+                                setItemCommune(
+                                  item.slug,
+                                  COURIER_COMMUNES.find(
+                                    (option) => option === event.target.value,
+                                  ) ?? null,
+                                )
+                              }
+                              aria-label={`${item.label}: ${t("commune")}`}
+                              aria-required="true"
+                              aria-invalid={
+                                showCourierLocationsRequired && !item.commune
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 font-normal outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                            >
+                              <option value="">{t("selectCommune")}</option>
+                              {COURIER_COMMUNES.map((commune) => (
+                                <option key={commune} value={commune}>
+                                  {commune}
+                                </option>
+                              ))}
+                            </select>
+                            {showCourierLocationsRequired && !item.commune && (
+                              <span role="alert" className="mt-1 block text-xs font-normal text-red-600">
+                                {t("communeRequired")}
+                              </span>
+                            )}
+                          </label>
+                        )}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-right align-top">
                       <input
                         type="number"
@@ -1192,9 +1252,11 @@ export function CourierCartDetails({
                       />
                     </td>
                     <td className="px-4 py-3 text-right align-top font-semibold">
-                      {getItemTotal(item, province) === null
+                      {getItemTotal(item, getItemProvince(item)) === null
                         ? item.price || t("priceToBeProvided")
-                        : formatPrice(getItemTotal(item, province)!)}
+                        : formatPrice(
+                            getItemTotal(item, getItemProvince(item))!,
+                          )}
                     </td>
                     <td className="px-4 py-3 text-right align-top">
                       <button
@@ -1214,7 +1276,7 @@ export function CourierCartDetails({
                 <tr>
                   <th
                     scope="row"
-                    colSpan={3}
+                    colSpan={hasCommuneItems ? 5 : 4}
                     className="px-4 py-4 text-left font-bold"
                   >
                     {t("total")}
@@ -1227,7 +1289,7 @@ export function CourierCartDetails({
                 {hasUnpricedItems && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={hasCommuneItems ? 7 : 6}
                       className="px-4 pb-4 text-right text-xs text-slate-500"
                     >
                       {t("excludingUnpricedItems")}
@@ -1243,12 +1305,23 @@ export function CourierCartDetails({
                 {t("sourceDocumentsRequired")}
               </p>
             )}
+          {showCourierLocationsRequired &&
+            missingCourierLocationSlugs.length > 0 && (
+              <p role="alert" className="mt-2 text-sm text-red-600">
+                {t("courierLocationsRequired")}
+              </p>
+            )}
           <Link
             href="/panier-coursier/paiement"
             onClick={(event) => {
-              if (!isHydrated || missingSourceDocumentSlugs.length > 0) {
+              if (
+                !isHydrated ||
+                missingSourceDocumentSlugs.length > 0 ||
+                missingCourierLocationSlugs.length > 0
+              ) {
                 event.preventDefault();
                 setShowSourceDocumentsRequired(true);
+                setShowCourierLocationsRequired(true);
               }
             }}
             className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
@@ -1279,6 +1352,19 @@ export function CourierCartDetails({
             </h2>
             {deliveryStep === "contact" ? (
               <>
+                {showCourierLocationsRequired &&
+                  missingCourierLocationSlugs.length > 0 && (
+                    <p role="alert" className="text-sm text-red-600">
+                      {t("courierLocationsRequired")}{" "}
+                      <Link
+                        href="/panier-coursier"
+                        className="inline-flex items-center gap-1 font-semibold underline"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        {t("returnToCart")}
+                      </Link>
+                    </p>
+                  )}
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(
                     [
@@ -1311,24 +1397,42 @@ export function CourierCartDetails({
                     </label>
                   ))}
                 </div>
-                <button
-                  type="submit"
-                  className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
-                >
-                  {t("nextStep")}
-                </button>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <Link
+                    href="/panier-coursier/paiement"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    {t("previousStep")}
+                  </Link>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
+                  >
+                    {t("nextStep")} &nbsp;
+                    <ArrowRight />
+                  </button>
+                </div>
               </>
             ) : (
               <>
                 <p className="text-sm text-slate-600">
                   {t("deliveryDescription")}
                 </p>
+                {isOutsideDeliveryZone && (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900"
+                  >
+                    {t("outsideDeliveryZoneNotice")}
+                  </p>
+                )}
                 <div className="space-y-3">
                   <label className="block text-sm font-medium text-primary">
                     {t("deliveryLocation")}
                   </label>
                   <CourierDeliveryMap
-                    province={province}
+                    province={items[0]?.province ?? "antananarivo"}
                     value={deliveryLocation}
                     onSelect={(location) => {
                       setDeliveryLocation(location);
@@ -1362,27 +1466,51 @@ export function CourierCartDetails({
                     </p>
                   )}
                 </div>
-                <label className="block text-sm font-medium text-primary">
-                  {t("deliveryTime")}
-                  <select
-                    value={delivery.time}
-                    onChange={(event) =>
-                      setDelivery((current) => ({
-                        ...current,
-                        time: event.target.value,
-                      }))
-                    }
-                    required
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20 sm:max-w-sm"
-                  >
-                    <option value="">{t("selectDeliveryTime")}</option>
-                    {COURIER_DELIVERY_TIME_SLOTS.map((timeSlot) => (
-                      <option key={timeSlot} value={timeSlot}>
-                        {timeSlot.replace("-", " – ")}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium text-primary">
+                    {t("deliveryTime")}
+                  </legend>
+                  <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
+                    <label className="block text-sm text-primary">
+                      {t("deliveryFrom")}
+                      <input
+                        type="time"
+                        value={delivery.startTime}
+                        onChange={(event) => {
+                          setDelivery((current) => ({
+                            ...current,
+                            startTime: event.target.value,
+                          }));
+                          setDeliveryTimeError(false);
+                        }}
+                        required
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                      />
+                    </label>
+                    <label className="block text-sm text-primary">
+                      {t("deliveryUntil")}
+                      <input
+                        type="time"
+                        value={delivery.endTime}
+                        min={delivery.startTime || undefined}
+                        onChange={(event) => {
+                          setDelivery((current) => ({
+                            ...current,
+                            endTime: event.target.value,
+                          }));
+                          setDeliveryTimeError(false);
+                        }}
+                        required
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                      />
+                    </label>
+                  </div>
+                  {deliveryTimeError && (
+                    <p role="alert" className="text-sm text-red-600">
+                      {t("deliveryTimeRangeInvalid")}
+                    </p>
+                  )}
+                </fieldset>
                 <fieldset className="space-y-3">
                   <legend className="text-sm font-semibold text-primary">
                     {t("deliveryContact")}
@@ -1480,12 +1608,13 @@ export function CourierCartDetails({
               </p>
             )}
             {deliveryStep === "delivery" && (
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setDeliveryStep("contact")}
                   className="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50"
                 >
+                  <ArrowLeft className="mr-2 h-4 w-4" />
                   {t("previousStep")}
                 </button>
                 <button
@@ -1494,6 +1623,7 @@ export function CourierCartDetails({
                   className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSubmitting ? t("submitting") : t("submit")}
+                  {!isSubmitting && <ArrowRight className="ml-2 h-4 w-4" />}
                 </button>
               </div>
             )}
@@ -1566,6 +1696,7 @@ export function CourierCartDetails({
                     onClick={handleSubmissionReturn}
                     className="mt-6 inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
                   >
+                    <ArrowLeft className="mr-2 h-4 w-4" />
                     {t(
                       submissionResult?.status === "success"
                         ? "continueSelection"
@@ -1583,45 +1714,55 @@ export function CourierCartDetails({
 }
 
 export function CourierPaymentDetails() {
-  const { items, province, sourceDocuments } = useCourierCart();
+  const { items, sourceDocuments } = useCourierCart();
   const t = useTranslations("CourierCart");
   const globalTranslation = useTranslations("Global");
   const hasMissingSourceDocuments = items.some(
     (item) => !sourceDocuments[item.slug]?.length,
   );
+  const hasMissingCourierLocations = items.some(
+    (item) =>
+      !item.province ||
+      (requiresCourierCommune(item.slug, item.province) && !item.commune),
+  );
   const total = items.reduce(
-    (sum, item) => sum + (getItemTotal(item, province) ?? 0),
+    (sum, item) => sum + (getItemTotal(item, getItemProvince(item)) ?? 0),
     0,
   );
   const hasUnpricedItems = items.some(
-    (item) => getItemTotal(item, province) === null,
+    (item) => getItemTotal(item, getItemProvince(item)) === null,
   );
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
-      <Link
-        href="/panier-coursier"
-        className="inline-flex items-center gap-2 text-sm font-semibold text-secondary hover:underline"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("returnToCart")}
-      </Link>
       <h1 className="mt-6 text-3xl font-black text-primary">
         {t("paymentTitle")}
       </h1>
       {items.length === 0 ? (
-        <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
-          {t("empty")}
-        </p>
-      ) : hasMissingSourceDocuments ? (
-        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5">
-          <p role="alert" className="text-sm text-red-700">
-            {t("sourceDocumentsRequired")}
+        <>
+          <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
+            {t("empty")}
           </p>
           <Link
             href="/panier-coursier"
-            className="mt-4 inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90"
+            className="mt-6 inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50"
           >
+            <ArrowLeft className="h-4 w-4" />
+            {t("returnToCart")}
+          </Link>
+        </>
+      ) : hasMissingSourceDocuments || hasMissingCourierLocations ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5">
+          <p role="alert" className="text-sm text-red-700">
+            {hasMissingSourceDocuments
+              ? t("sourceDocumentsRequired")
+              : t("courierLocationsRequired")}
+          </p>
+          <Link
+            href="/panier-coursier"
+            className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90"
+          >
+            <ArrowLeft className="h-4 w-4" />
             {t("returnToCart")}
           </Link>
         </div>
@@ -1648,13 +1789,22 @@ export function CourierPaymentDetails() {
             sizes="(max-width: 640px) calc(100vw - 2rem), 672px"
             className="mt-6 h-auto w-full max-w-2xl rounded-xl object-contain"
           />
-          <Link
-            href="/panier-coursier/coordonnees"
-            className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
-          >
-            {t("continueToRegistration")} &nbsp;
-            <MoveRight />
-          </Link>
+          <div className="mt-8 flex flex-wrap items-center justify-end gap-3">
+            <Link
+              href="/panier-coursier"
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {t("returnToCart")}
+            </Link>
+            <Link
+              href="/panier-coursier/coordonnees"
+              className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
+            >
+              {t("continueToRegistration")} &nbsp;
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </>
       )}
     </main>
@@ -2116,10 +2266,6 @@ export default function CourierCartProvider({
   children: ReactNode;
 }) {
   const [items, setItems] = useState<CourierCartItem[]>([]);
-  const [province, setProvinceState] =
-    useState<CourierProvince>("antananarivo");
-  const [arrondissement, setArrondissementState] =
-    useState<AntananarivoArrondissement | null>(null);
   const [sourceDocuments, setSourceDocuments] = useState<
     Record<string, CourierSourceDocument[]>
   >({});
@@ -2184,44 +2330,6 @@ export default function CourierCartProvider({
         }
       }
 
-      try {
-        const savedProvince = window.localStorage.getItem(
-          CART_PROVINCE_STORAGE_KEY,
-        );
-        const validProvince =
-          savedProvince &&
-          COURIER_PROVINCES.includes(savedProvince as CourierProvince)
-            ? (savedProvince as CourierProvince)
-            : "antananarivo";
-        if (
-          active &&
-          savedProvince &&
-          COURIER_PROVINCES.includes(savedProvince as CourierProvince)
-        ) {
-          setProvinceState(savedProvince as CourierProvince);
-        }
-        const savedArrondissement = window.localStorage.getItem(
-          CART_ARRONDISSEMENT_STORAGE_KEY,
-        );
-        if (
-          active &&
-          validProvince === "antananarivo" &&
-          savedArrondissement &&
-          ANTANANARIVO_ARRONDISSEMENTS.includes(
-            savedArrondissement as AntananarivoArrondissement,
-          )
-        ) {
-          setArrondissementState(
-            savedArrondissement as AntananarivoArrondissement,
-          );
-        }
-      } catch (error) {
-        console.error(
-          "Unable to load the courier cart location from local storage.",
-          error,
-        );
-      }
-
       if (active) {
         setIsHydrated(true);
       }
@@ -2241,66 +2349,54 @@ export default function CourierCartProvider({
     }
   }, [items, isHydrated]);
 
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      window.localStorage.setItem(CART_PROVINCE_STORAGE_KEY, province);
-    } catch (error) {
-      console.error(
-        "Unable to save the courier cart province to local storage.",
-        error,
+  const setItemProvince = useCallback(
+    (slug: string, province: CourierProvince | null) => {
+      if (province !== null && !COURIER_PROVINCES.includes(province)) return;
+      setItems((currentItems) =>
+        currentItems.map((item) =>
+          item.slug === slug
+            ? {
+                ...item,
+                province,
+                commune: province === "antananarivo" ? item.commune : null,
+              }
+            : item,
+        ),
       );
-    }
-  }, [province, isHydrated]);
-
-  const setProvince = useCallback((nextProvince: CourierProvince) => {
-    if (!COURIER_PROVINCES.includes(nextProvince)) return;
-    setProvinceState(nextProvince);
-    if (nextProvince !== "antananarivo") setArrondissementState(null);
-  }, []);
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    try {
-      if (arrondissement) {
-        window.localStorage.setItem(
-          CART_ARRONDISSEMENT_STORAGE_KEY,
-          arrondissement,
-        );
-      } else {
-        window.localStorage.removeItem(CART_ARRONDISSEMENT_STORAGE_KEY);
-      }
-    } catch (error) {
-      console.error(
-        "Unable to save the courier cart arrondissement to local storage.",
-        error,
-      );
-    }
-  }, [arrondissement, isHydrated]);
-
-  const setArrondissement = useCallback(
-    (nextArrondissement: AntananarivoArrondissement | null) => {
-      if (
-        nextArrondissement === null ||
-        (province === "antananarivo" &&
-          ANTANANARIVO_ARRONDISSEMENTS.includes(nextArrondissement))
-      ) {
-        setArrondissementState(nextArrondissement);
-      }
     },
-    [province],
+    [],
+  );
+
+  const setItemCommune = useCallback(
+    (slug: string, commune: CourierCommune | null) => {
+      if (commune !== null && !COURIER_COMMUNES.includes(commune)) return;
+      setItems((currentItems) =>
+        currentItems.map((item) =>
+          item.slug === slug ? { ...item, commune } : item,
+        ),
+      );
+    },
+    [],
   );
 
   const addItem = useCallback((item: CourierCartItem) => {
     setItems((currentItems) => {
-      const existing = currentItems.some(
+      const existingItem = currentItems.find(
         (current) => current.slug === item.slug,
       );
-      return existing
-        ? currentItems.map((current) =>
-            current.slug === item.slug ? item : current,
-          )
-        : [...currentItems, item];
+      if (!existingItem) {
+        return [...currentItems, { ...item, province: null, commune: null }];
+      }
+
+      return currentItems.map((current) =>
+        current.slug === item.slug
+          ? {
+              ...item,
+              province: current.province ?? item.province ?? null,
+              commune: current.commune ?? item.commune ?? null,
+            }
+          : current,
+      );
     });
   }, []);
 
@@ -2374,8 +2470,6 @@ export default function CourierCartProvider({
 
   const clearCart = useCallback(async () => {
     setItems([]);
-    setProvinceState("antananarivo");
-    setArrondissementState(null);
     setSourceDocuments({});
     try {
       await clearSourceDocuments();
@@ -2394,10 +2488,8 @@ export default function CourierCartProvider({
       closeCart,
       toggleCart,
       isHydrated,
-      province,
-      setProvince,
-      arrondissement,
-      setArrondissement,
+      setItemProvince,
+      setItemCommune,
       sourceDocuments,
       sourceStorageError,
       addItem,
@@ -2414,10 +2506,8 @@ export default function CourierCartProvider({
       closeCart,
       toggleCart,
       isHydrated,
-      province,
-      setProvince,
-      arrondissement,
-      setArrondissement,
+      setItemProvince,
+      setItemCommune,
       sourceDocuments,
       sourceStorageError,
       addItem,
