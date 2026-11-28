@@ -23,6 +23,14 @@ export const routing = defineRouting({
       fr: '/panier-coursier',
       en: '/courier-cart'
     },
+    '/panier-coursier/paiement': {
+      fr: '/panier-coursier/paiement',
+      en: '/courier-cart/payment'
+    },
+    '/panier-coursier/coordonnees': {
+      fr: '/panier-coursier/coordonnees',
+      en: '/courier-cart/customer-details'
+    },
     '/creation': {
       fr: '/creation',
       en: '/creation'

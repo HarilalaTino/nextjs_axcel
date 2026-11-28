@@ -22,6 +22,7 @@ import {
   Eye,
   FileText,
   Info,
+  MoveRight,
   ShoppingCart,
   Trash2,
   X,
@@ -550,7 +551,11 @@ function CourierCartButton() {
   );
 }
 
-export function CourierCartDetails() {
+export function CourierCartDetails({
+  view = "cart",
+}: {
+  view?: "cart" | "registration";
+}) {
   const {
     items,
     province,
@@ -566,8 +571,8 @@ export function CourierCartDetails() {
     setArrondissement,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
-  const pathname = usePathname();
   const globalTranslation = useTranslations("Global");
+  const pathname = usePathname();
   const router = useRouter();
 
   const total = items.reduce(
@@ -704,7 +709,8 @@ export function CourierCartDetails() {
 
   const handleSubmissionReturn = () => {
     if (submissionResult?.status === "success") {
-      router.push("/fr/recuperation-traduction-document");
+      const locale = pathname.split("/")[1] === "en" ? "en" : "fr";
+      router.push(`/${locale}${COURIER_PAGE_PATHS.retrieval[locale]}`);
       return;
     }
 
@@ -714,20 +720,30 @@ export function CourierCartDetails() {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
       <Link
-        href="/recuperation-traduction-document"
+        href={
+          view === "registration"
+            ? "/panier-coursier/paiement"
+            : "/recuperation-traduction-document"
+        }
         className="inline-flex items-center gap-2 text-sm font-semibold text-secondary hover:underline"
       >
         <ArrowLeft className="h-4 w-4" />
-        {t("continueSelection")}
+        {view === "registration"
+          ? t("backToPayment")
+          : t("continueSelection")}
       </Link>
-      <h1 className="mt-6 text-3xl font-black text-primary">{t("title")}</h1>
-      <p className="mt-2 text-slate-600">{t("detailsDescription")}</p>
+      <h1 className="mt-6 text-3xl font-black text-primary">
+        {view === "registration" ? t("registrationTitle") : t("title")}
+      </h1>
+      {view === "cart" && (
+        <p className="mt-2 text-slate-600">{t("detailsDescription")}</p>
+      )}
 
       {items.length === 0 ? (
         <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
           {submitted ? t("submitSuccess") : t("empty")}
         </p>
-      ) : (
+      ) : view === "cart" ? (
         <>
           <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center">
             <label className="block text-sm font-semibold text-primary sm:w-1/3">
@@ -901,18 +917,24 @@ export function CourierCartDetails() {
               </tfoot>
             </table>
           </div>
-          <p className="text-lg mt-8 text-slate-500">
-            {globalTranslation("paymentMethodsInfo")}
-          </p>
-          <Image
-            src="/images/payment/payment.jpeg"
-            alt="payment methods"
-            width={1600}
-            height={1094}
-            sizes="(max-width: 640px) calc(100vw - 2rem), 672px"
-            className="mt-6 h-auto w-full max-w-2xl rounded-xl object-contain"
-          />
-
+          <Link
+            href="/panier-coursier/paiement"
+            className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
+          >
+            {t("continueToPayment")} &nbsp;
+            <MoveRight />
+          </Link>
+        </>
+      ) : (
+        <>
+          <div className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-primary">
+            <p className="font-semibold">{t("total")}: {formatPrice(total)}</p>
+            {hasUnpricedItems && (
+              <p className="mt-1 text-slate-500">
+                {t("excludingUnpricedItems")}
+              </p>
+            )}
+          </div>
           <form
             onSubmit={handleSubmit}
             aria-busy={isSubmitting}
@@ -1065,6 +1087,69 @@ export function CourierCartDetails() {
           </div>,
           document.body,
         )}
+    </main>
+  );
+}
+
+export function CourierPaymentDetails() {
+  const { items, province } = useCourierCart();
+  const t = useTranslations("CourierCart");
+  const globalTranslation = useTranslations("Global");
+  const total = items.reduce(
+    (sum, item) => sum + (getItemTotal(item, province) ?? 0),
+    0,
+  );
+  const hasUnpricedItems = items.some(
+    (item) => getItemTotal(item, province) === null,
+  );
+
+  return (
+    <main className="mx-auto w-full max-w-5xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
+      <Link
+        href="/panier-coursier"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-secondary hover:underline"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        {t("returnToCart")}
+      </Link>
+      <h1 className="mt-6 text-3xl font-black text-primary">
+        {t("paymentTitle")}
+      </h1>
+      {items.length === 0 ? (
+        <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
+          {t("empty")}
+        </p>
+      ) : (
+        <>
+          <p className="mt-4 text-lg text-slate-500">
+            {globalTranslation("paymentMethodsInfo")}
+          </p>
+          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-primary">
+            <p className="font-semibold">
+              {t("total")}: {formatPrice(total)}
+            </p>
+            {hasUnpricedItems && (
+              <p className="mt-1 text-slate-500">
+                {t("excludingUnpricedItems")}
+              </p>
+            )}
+          </div>
+          <Image
+            src="/images/payment/payment.jpeg"
+            alt={t("paymentImageAlt")}
+            width={1600}
+            height={1094}
+            sizes="(max-width: 640px) calc(100vw - 2rem), 672px"
+            className="mt-6 h-auto w-full max-w-2xl rounded-xl object-contain"
+          />
+          <Link
+            href="/panier-coursier/coordonnees"
+            className="mt-8 inline-flex w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
+          >
+            {t("continueToRegistration")}
+          </Link>
+        </>
+      )}
     </main>
   );
 }

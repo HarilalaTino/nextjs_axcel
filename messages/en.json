@@ -9,7 +9,7 @@
     "recapitulation": "Recapitulation",
     "recruitmentInfo": "This operation consists of requesting a CV database from Axcel Company.",
     "documentsRequired": "For each of the items, you must provide the source documents in order for your request to be processed.",
-    "paymentMethodsInfo": "You can make payment via mobile money. Please provide the payment reference in the form below then send the request.",
+    "paymentMethodsInfo": "Pay now before confirming your order.",
     "priceInfo": "The price indicated is the cost of our services, excluding administrative costs. Administrative costs are the responsibility of the customer and vary depending on the type of service requested."
   },
   "CourierCart": {
@@ -25,6 +25,12 @@
     "excludingUnpricedItems": "Excluding items that need a quote",
     "viewCart": "View detailed cart",
     "continueSelection": "Continue selecting",
+    "paymentTitle": "Pay for your order",
+    "paymentImageAlt": "Mobile money payment methods",
+    "registrationTitle": "Your contact details",
+    "continueToPayment": "Payment",
+    "continueToRegistration": "Next",
+    "backToPayment": "Back to payment",
     "detailsDescription": "Review and update the items selected for courier services.",
     "item": "Item",
     "lineTotal": "Total",
@@ -70,14 +76,14 @@
     "email": "Email",
     "paymentReference": "Payment reference",
     "captchaRequired": "Please complete the reCAPTCHA before submitting.",
-    "submit": "Send request",
+    "submit": "Send order",
     "submitting": "Sending...",
-    "submissionInProgress": "Your request is being sent...",
-    "submissionSucceeded": "Request sent",
+    "submissionInProgress": "Your order is being sent...",
+    "submissionSucceeded": "Order sent",
     "submissionFailed": "Request failed",
     "returnToCart": "Return to cart",
-    "submitError": "Unable to send your request right now.",
-    "submitSuccess": "Your request and attached documents have been sent."
+    "submitError": "Unable to send your order right now.",
+    "submitSuccess": "Your order and attached documents have been sent."
   },
   "Nav": {
     "adviceAndAssistance": "Advice and assistance",

@@ -50,5 +50,5 @@ Package the standalone output and print its build ID:
 ```bash
 rm -f build.tar.gz
 tar -czf build.tar.gz -C .next/standalone .
-tar -xOzf build.tar.gz ./.next/BUILD_ID
+tar -xOzf build.tar.gz ./.next/BUILD_ID # optionnal for verification Build Id
 ```
