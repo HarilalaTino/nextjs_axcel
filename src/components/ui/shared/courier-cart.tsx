@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -18,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  Camera,
   CloudUpload,
   Eye,
   FileText,
@@ -724,7 +724,7 @@ export function CourierCartDetails({
   };
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-7xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
       <Link
         href={
           view === "registration"
@@ -816,9 +816,12 @@ export function CourierCartDetails({
             {globalTranslation("documentsRequired")}
           </p>
           <div className="mt-8 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="w-full min-w-[640px] text-left text-sm text-primary">
+            <table className="w-full min-w-[960px] text-left text-sm text-primary">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
+                  <th scope="col" className="w-72 px-3 py-3 font-semibold">
+                    {t("uploadSourceDocuments")}
+                  </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
                     {t("documents")}
                   </th>
@@ -844,67 +847,60 @@ export function CourierCartDetails({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {items.map((item) => (
-                  <Fragment key={item.slug}>
-                    <tr>
-                      <td className="px-4 py-3 font-medium">
-                        <CourierCartItemLabel item={item} pathname={pathname} />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <input
-                          type="number"
-                          min={1}
-                          max={item.pricesByQuantity ? 3 : 100}
-                          value={item.quantity}
-                          onChange={(event) =>
-                            updateQuantity(
-                              item.slug,
-                              Number(event.target.value),
-                            )
-                          }
-                          aria-label={`${item.label} ${t("quantity")}`}
-                          className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-right"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold">
-                        {getItemTotal(item, province) === null
-                          ? item.price || t("priceToBeProvided")
-                          : formatPrice(getItemTotal(item, province)!)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.slug)}
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-500 transition hover:bg-red-50 hover:text-red-600"
-                          aria-label={`${t("remove")} ${item.label}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          <span>{t("remove")}</span>
-                        </button>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td colSpan={4} className="px-4 pb-4 pt-1">
-                        <SourceDocumentUpload
-                          slug={item.slug}
-                          documents={sourceDocuments[item.slug] ?? []}
-                          storageError={sourceStorageError}
-                          requiredMissing={
-                            showSourceDocumentsRequired &&
-                            !sourceDocuments[item.slug]?.length
-                          }
-                          onUpload={addSourceDocuments}
-                          onRemove={removeSourceDocument}
-                        />
-                      </td>
-                    </tr>
-                  </Fragment>
+                  <tr key={item.slug}>
+                    <td className="px-3 py-3 align-top">
+                      <SourceDocumentUpload
+                        slug={item.slug}
+                        documents={sourceDocuments[item.slug] ?? []}
+                        storageError={sourceStorageError}
+                        requiredMissing={
+                          showSourceDocumentsRequired &&
+                          !sourceDocuments[item.slug]?.length
+                        }
+                        onUpload={addSourceDocuments}
+                        onRemove={removeSourceDocument}
+                      />
+                    </td>
+                    <td className="px-4 py-3 align-top font-medium">
+                      <CourierCartItemLabel item={item} pathname={pathname} />
+                    </td>
+                    <td className="px-4 py-3 text-right align-top">
+                      <input
+                        type="number"
+                        min={1}
+                        max={item.pricesByQuantity ? 3 : 100}
+                        value={item.quantity}
+                        onChange={(event) =>
+                          updateQuantity(item.slug, Number(event.target.value))
+                        }
+                        aria-label={`${item.label} ${t("quantity")}`}
+                        className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-right"
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-right align-top font-semibold">
+                      {getItemTotal(item, province) === null
+                        ? item.price || t("priceToBeProvided")
+                        : formatPrice(getItemTotal(item, province)!)}
+                    </td>
+                    <td className="px-4 py-3 text-right align-top">
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.slug)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                        aria-label={`${t("remove")} ${item.label}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span>{t("remove")}</span>
+                      </button>
+                    </td>
+                  </tr>
                 ))}
               </tbody>
               <tfoot className="bg-slate-50">
                 <tr>
                   <th
                     scope="row"
-                    colSpan={2}
+                    colSpan={3}
                     className="px-4 py-4 text-left font-bold"
                   >
                     {t("total")}
@@ -917,7 +913,7 @@ export function CourierCartDetails({
                 {hasUnpricedItems && (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={5}
                       className="px-4 pb-4 text-right text-xs text-slate-500"
                     >
                       {t("excludingUnpricedItems")}
@@ -1129,7 +1125,7 @@ export function CourierPaymentDetails() {
   );
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-7xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
       <Link
         href="/panier-coursier"
         className="inline-flex items-center gap-2 text-sm font-semibold text-secondary hover:underline"
@@ -1181,9 +1177,10 @@ export function CourierPaymentDetails() {
           />
           <Link
             href="/panier-coursier/coordonnees"
-            className="mt-8 inline-flex w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
+            className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
           >
-            {t("continueToRegistration")}
+            {t("continueToRegistration")} &nbsp;
+            <MoveRight />
           </Link>
         </>
       )}
@@ -1208,15 +1205,54 @@ function SourceDocumentUpload({
 }) {
   const t = useTranslations("CourierCart");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const cameraMountedRef = useRef(true);
   const [error, setError] = useState<
     "invalidFiles" | "totalSizeExceeded" | "uploadFailed" | "viewFailed" | null
   >(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
     name: string;
     url: string;
     resourceUrl?: string;
   } | null>(null);
+
+  const stopCamera = useCallback(() => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
+    setIsCameraOpen(false);
+    setCameraError(null);
+  }, []);
+
+  useEffect(() => {
+    cameraMountedRef.current = true;
+    return () => {
+      cameraMountedRef.current = false;
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isCameraOpen || !videoRef.current || !cameraStreamRef.current) return;
+    const video = videoRef.current;
+    video.srcObject = cameraStreamRef.current;
+    return () => {
+      video.srcObject = null;
+    };
+  }, [isCameraOpen]);
+
+  useEffect(() => {
+    if (!isCameraOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") stopCamera();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [isCameraOpen, stopCamera]);
 
   useEffect(() => {
     if (!preview) return;
@@ -1268,6 +1304,72 @@ function SourceDocumentUpload({
     const files = Array.from(input.files ?? []);
     input.value = "";
     void processFiles(files);
+  };
+
+  const openCamera = async () => {
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError(t("cameraUnavailable"));
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+      if (!cameraMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      cameraStreamRef.current = stream;
+      setIsCameraOpen(true);
+    } catch (cameraAccessError) {
+      console.error(
+        `Unable to access the camera for courier item "${slug}".`,
+        cameraAccessError,
+      );
+      setCameraError(t("cameraAccessError"));
+    }
+  };
+
+  const capturePhoto = () => {
+    setCameraError(null);
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setCameraError(t("cameraNotReady"));
+      return;
+    }
+
+    const scale = Math.min(
+      1,
+      1920 / Math.max(video.videoWidth, video.videoHeight),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setCameraError(t("cameraCaptureError"));
+      return;
+    }
+
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setCameraError(t("cameraCaptureError"));
+          return;
+        }
+        const file = new File([blob], `courier-document-${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        stopCamera();
+        void processFiles([file]);
+      },
+      "image/jpeg",
+      0.9,
+    );
   };
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -1323,20 +1425,12 @@ function SourceDocumentUpload({
   };
 
   return (
-    <div className="mt-3 space-y-3">
-      <div>
-        <p className="text-sm font-semibold text-primary">
-          {t("sourceDocuments")}
+    <div className="w-72 max-w-full space-y-2">
+      {requiredMissing && (
+        <p role="alert" className="text-xs font-medium text-red-600">
+          {t("sourceDocumentRequired")}
         </p>
-        <p className="mt-1 text-xs text-slate-500">
-          {t("sourceDocumentsHelp")}
-        </p>
-        {requiredMissing && (
-          <p role="alert" className="mt-1 text-xs font-medium text-red-600">
-            {t("sourceDocumentRequired")}
-          </p>
-        )}
-      </div>
+      )}
       <div
         onDragEnter={(event) => {
           event.preventDefault();
@@ -1349,12 +1443,12 @@ function SourceDocumentUpload({
           }
         }}
         onDrop={handleDrop}
-        className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 sm:p-6 ${
+        className={`rounded-lg border border-dashed p-2 text-center transition-colors focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${
           isDragging
             ? "border-primary bg-primary/10"
             : requiredMissing
               ? "border-red-300 bg-red-50"
-            : "border-slate-200 bg-slate-50/70 hover:border-primary/50 hover:bg-primary/[0.03]"
+              : "border-slate-200 bg-slate-50/70 hover:border-primary/50 hover:bg-primary/[0.03]"
         }`}
       >
         <input
@@ -1367,70 +1461,143 @@ function SourceDocumentUpload({
           tabIndex={-1}
           aria-label={t("sourceDocuments")}
         />
-        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-white text-primary shadow-sm ring-1 ring-slate-200">
-          <CloudUpload className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <p className="mt-3 text-sm font-semibold text-primary">
+        <p className="text-[11px] font-medium text-primary">
           {t("dropFilesHere")}
         </p>
-        <p className="mt-1 text-xs text-slate-500">{t("or")}</p>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="mt-2 inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
-        >
-          {t("browseFiles")}
-        </button>
+        <p className="mt-0.5 text-[10px] leading-4 text-slate-500">
+          {t("sourceDocumentsHelp")}
+        </p>
+        <div className="mt-2 flex gap-1">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md bg-primary px-2 py-1.5 text-[10px] font-semibold text-white shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+          >
+            <CloudUpload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t("browseFiles")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void openCamera()}
+            className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-md border border-primary px-2 py-1.5 text-[10px] font-semibold text-primary transition hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+          >
+            <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t("takePhoto")}</span>
+          </button>
+        </div>
       </div>
       {storageError && (
-        <p role="status" className="text-xs text-red-600">
+        <p role="status" className="text-[11px] text-red-600">
           {t("storageUnavailable")}
         </p>
       )}
       {error && (
-        <p role="status" className="text-xs text-red-600">
+        <p role="status" className="text-[11px] text-red-600">
           {t(error)}
         </p>
       )}
+      {cameraError && !isCameraOpen && (
+        <p role="alert" className="text-[11px] text-red-600">
+          {cameraError}
+        </p>
+      )}
       {documents.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="space-y-1">
           {documents.map((document) => (
             <li
               key={document.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+              className="flex items-center justify-between gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-1"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <FileText className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 truncate text-xs font-medium text-primary">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="truncate text-[10px] font-medium text-primary">
                   {document.name}
                 </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
+              </span>
+              <span className="flex shrink-0 items-center">
                 <button
                   type="button"
                   onClick={() => void handleView(document.id)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-primary transition hover:bg-primary/10"
+                  className="rounded p-1 text-primary transition hover:bg-primary/10"
                   aria-label={`${t("view")} ${document.name}`}
+                  title={t("view")}
                 >
                   <Eye className="h-3.5 w-3.5" />
-                  {t("view")}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleRemove(document.id)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                  className="rounded p-1 text-red-600 transition hover:bg-red-50"
                   aria-label={`${t("remove")} ${document.name}`}
+                  title={t("remove")}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  {t("remove")}
                 </button>
-              </div>
+              </span>
             </li>
           ))}
         </ul>
       )}
+      {isCameraOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="courier-camera-title"
+              className="w-full max-w-xl rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+            >
+              <div className="mb-4 flex items-center justify-between gap-4">
+                <h2
+                  id="courier-camera-title"
+                  className="text-lg font-bold text-primary"
+                >
+                  {t("cameraTitle")}
+                </h2>
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-primary"
+                  aria-label={t("cancelCamera")}
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                playsInline
+                aria-label={t("cameraPreview")}
+                className="max-h-[65vh] w-full rounded-lg bg-black object-contain"
+              />
+              {cameraError && (
+                <p role="alert" className="mt-3 text-sm text-red-600">
+                  {cameraError}
+                </p>
+              )}
+              <div className="mt-4 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  {t("cancelCamera")}
+                </button>
+                <button
+                  type="button"
+                  onClick={capturePhoto}
+                  className="inline-flex items-center gap-2 rounded-full bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-secondary/90"
+                >
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                  {t("capturePhoto")}
+                </button>
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
       {preview &&
         createPortal(
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
