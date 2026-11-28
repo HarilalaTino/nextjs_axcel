@@ -43,7 +43,7 @@ const CART_PROVINCE_STORAGE_KEY = "axcel-courier-province";
 const CART_ARRONDISSEMENT_STORAGE_KEY = "axcel-courier-arrondissement";
 const SOURCE_DATABASE_NAME = "axcel-courier-cart-files";
 const SOURCE_STORE_NAME = "source-documents";
-const SOURCE_MAX_FILE_SIZE = 2 * 1024 * 1024;
+const SOURCE_MAX_FILE_SIZE = 5 * 1024 * 1024;
 const SOURCE_MAX_TOTAL_FILE_SIZE = 25 * 1024 * 1024;
 const SOURCE_ALLOWED_TYPES = new Set([
   "image/jpeg",
@@ -569,6 +569,7 @@ export function CourierCartDetails({
     updateQuantity,
     clearCart,
     setArrondissement,
+    isHydrated,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
   const globalTranslation = useTranslations("Global");
@@ -582,6 +583,9 @@ export function CourierCartDetails({
   const hasUnpricedItems = items.some(
     (item) => getItemTotal(item, province) === null,
   );
+  const missingSourceDocumentSlugs = items
+    .filter((item) => !sourceDocuments[item.slug]?.length)
+    .map((item) => item.slug);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
   const [form, setForm] = useState({
     nom: "",
@@ -594,6 +598,8 @@ export function CourierCartDetails({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState(false);
   const [arrondissementError, setArrondissementError] = useState(false);
+  const [showSourceDocumentsRequired, setShowSourceDocumentsRequired] =
+    useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<{
     status: "success" | "error";
@@ -882,6 +888,10 @@ export function CourierCartDetails({
                           slug={item.slug}
                           documents={sourceDocuments[item.slug] ?? []}
                           storageError={sourceStorageError}
+                          requiredMissing={
+                            showSourceDocumentsRequired &&
+                            !sourceDocuments[item.slug]?.length
+                          }
                           onUpload={addSourceDocuments}
                           onRemove={removeSourceDocument}
                         />
@@ -917,8 +927,20 @@ export function CourierCartDetails({
               </tfoot>
             </table>
           </div>
+          {showSourceDocumentsRequired &&
+            missingSourceDocumentSlugs.length > 0 && (
+              <p role="alert" className="mt-4 text-sm text-red-600">
+                {t("sourceDocumentsRequired")}
+              </p>
+            )}
           <Link
             href="/panier-coursier/paiement"
+            onClick={(event) => {
+              if (!isHydrated || missingSourceDocumentSlugs.length > 0) {
+                event.preventDefault();
+                setShowSourceDocumentsRequired(true);
+              }
+            }}
             className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
           >
             {t("continueToPayment")} &nbsp;
@@ -1092,9 +1114,12 @@ export function CourierCartDetails({
 }
 
 export function CourierPaymentDetails() {
-  const { items, province } = useCourierCart();
+  const { items, province, sourceDocuments } = useCourierCart();
   const t = useTranslations("CourierCart");
   const globalTranslation = useTranslations("Global");
+  const hasMissingSourceDocuments = items.some(
+    (item) => !sourceDocuments[item.slug]?.length,
+  );
   const total = items.reduce(
     (sum, item) => sum + (getItemTotal(item, province) ?? 0),
     0,
@@ -1119,6 +1144,18 @@ export function CourierPaymentDetails() {
         <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
           {t("empty")}
         </p>
+      ) : hasMissingSourceDocuments ? (
+        <div className="mt-8 rounded-xl border border-red-200 bg-red-50 p-5">
+          <p role="alert" className="text-sm text-red-700">
+            {t("sourceDocumentsRequired")}
+          </p>
+          <Link
+            href="/panier-coursier"
+            className="mt-4 inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90"
+          >
+            {t("returnToCart")}
+          </Link>
+        </div>
       ) : (
         <>
           <p className="mt-4 text-lg text-slate-500">
@@ -1158,12 +1195,14 @@ function SourceDocumentUpload({
   slug,
   documents,
   storageError,
+  requiredMissing,
   onUpload,
   onRemove,
 }: {
   slug: string;
   documents: CourierSourceDocument[];
   storageError: boolean;
+  requiredMissing: boolean;
   onUpload: (slug: string, files: File[]) => Promise<void>;
   onRemove: (slug: string, id: string) => Promise<void>;
 }) {
@@ -1292,6 +1331,11 @@ function SourceDocumentUpload({
         <p className="mt-1 text-xs text-slate-500">
           {t("sourceDocumentsHelp")}
         </p>
+        {requiredMissing && (
+          <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+            {t("sourceDocumentRequired")}
+          </p>
+        )}
       </div>
       <div
         onDragEnter={(event) => {
@@ -1308,6 +1352,8 @@ function SourceDocumentUpload({
         className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 sm:p-6 ${
           isDragging
             ? "border-primary bg-primary/10"
+            : requiredMissing
+              ? "border-red-300 bg-red-50"
             : "border-slate-200 bg-slate-50/70 hover:border-primary/50 hover:bg-primary/[0.03]"
         }`}
       >
