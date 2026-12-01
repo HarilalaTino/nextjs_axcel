@@ -13,6 +13,8 @@
     "priceInfo": "The price indicated is the cost of our services, excluding administrative costs. Administrative costs are the responsibility of the customer and vary depending on the type of service requested."
   },
   "CourierCart": {
+    "checkoutProgress": "Order progress",
+    "checkoutCart": "Cart",
     "title": "My cart",
     "empty": "Your cart is empty.",
     "remove": "Remove",

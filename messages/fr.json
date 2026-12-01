@@ -13,6 +13,8 @@
     "recruitmentInfo": "Cette opération consiste à demander une banque de CV auprès de la société Axcel Company."
   },
   "CourierCart": {
+    "checkoutProgress": "Étapes de commande",
+    "checkoutCart": "Panier",
     "title": "Documents",
     "empty": "Votre panier est vide.",
     "remove": "Retirer",

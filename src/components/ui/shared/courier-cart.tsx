@@ -8,8 +8,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
   type FormEvent,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
@@ -63,6 +65,24 @@ export type CourierSourceDocument = {
 type CourierDeliveryLocation = {
   latitude: number;
   longitude: number;
+};
+
+type CourierDeliveryDetails = {
+  startTime: string;
+  endTime: string;
+  contactType: "self" | "other";
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+};
+
+const EMPTY_COURIER_DELIVERY_DETAILS: CourierDeliveryDetails = {
+  startTime: "",
+  endTime: "",
+  contactType: "self",
+  contactName: "",
+  contactPhone: "",
+  contactEmail: "",
 };
 
 type StoredCourierSourceDocument = CourierSourceDocument & {
@@ -328,8 +348,125 @@ function CourierCartItemLabel({
   );
 }
 
+type CourierContactDetails = {
+  nom: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
+  paymentReference: string;
+};
+
+type CourierCheckoutStep = 0 | 1 | 2 | 3;
+type CourierDeliveryStep = "contact" | "delivery";
+
+const EMPTY_COURIER_CONTACT_DETAILS: CourierContactDetails = {
+  nom: "",
+  phone: "",
+  whatsapp: "",
+  email: "",
+  paymentReference: "",
+};
+
+function CourierCheckoutBreadcrumbs({
+  activeStep,
+  validatedSteps,
+  onNavigateToContact,
+  onNavigateToDelivery,
+}: {
+  activeStep: number;
+  validatedSteps: CourierCheckoutStep[];
+  onNavigateToContact?: () => void;
+  onNavigateToDelivery?: () => void;
+}) {
+  const t = useTranslations("CourierCart");
+  const steps = [
+    { label: t("checkoutCart"), href: "/panier-coursier" },
+    { label: t("paymentTitle"), href: "/panier-coursier/paiement" },
+    { label: t("registrationTitle"), href: "/panier-coursier/coordonnees" },
+    { label: t("deliveryTitle"), href: "/panier-coursier/coordonnees" },
+  ] as const;
+
+  return (
+    <nav aria-label={t("checkoutProgress")} className="mb-6">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
+        {steps.map((step, index) => {
+          const label = `${index + 1}. ${step.label}`;
+          const isCurrent = index === activeStep;
+          const isPrevious = index < activeStep;
+          const isValidated = validatedSteps.some(
+            (validatedStep) => validatedStep === index,
+          );
+          const isNavigable = isPrevious || isValidated;
+          const navigateToStep =
+            index === 2
+              ? onNavigateToContact
+              : index === 3
+                ? onNavigateToDelivery
+                : undefined;
+          const isInternalStepNavigation =
+            (index === 2 || index === 3) && activeStep >= 2 && navigateToStep;
+          const stepClassName = isCurrent
+            ? "rounded-full bg-primary px-3 py-1.5 font-semibold text-white"
+            : isNavigable
+              ? "font-semibold text-secondary underline underline-offset-4"
+              : "text-slate-400";
+
+          return (
+            <li key={`${step.href}-${index}`} className="flex items-center gap-2">
+              {index > 0 && (
+                <MoveRight
+                  aria-hidden="true"
+                  className="h-4 w-4 text-slate-300"
+                />
+              )}
+              {isCurrent ? (
+                <span aria-current="step" className={stepClassName}>
+                  {label}
+                </span>
+              ) : isInternalStepNavigation ? (
+                <button
+                  type="button"
+                  onClick={navigateToStep}
+                  className={stepClassName}
+                >
+                  {label}
+                </button>
+              ) : isNavigable ? (
+                <Link
+                  href={step.href}
+                  onClick={navigateToStep}
+                  className={stepClassName}
+                >
+                  {label}
+                </Link>
+              ) : (
+                <span aria-disabled="true" className={stepClassName}>
+                  {label}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
 type CourierCartContextValue = {
   items: CourierCartItem[];
+  contactDetails: CourierContactDetails;
+  setContactDetails: Dispatch<SetStateAction<CourierContactDetails>>;
+  validatedCheckoutSteps: CourierCheckoutStep[];
+  validateCheckoutStep: (step: CourierCheckoutStep) => void;
+  invalidateCheckoutStepsFrom: (step: CourierCheckoutStep) => void;
+  deliveryStep: CourierDeliveryStep;
+  setDeliveryStep: Dispatch<SetStateAction<CourierDeliveryStep>>;
+  deliveryLocation: CourierDeliveryLocation | null;
+  setDeliveryLocation: Dispatch<
+    SetStateAction<CourierDeliveryLocation | null>
+  >;
+  delivery: CourierDeliveryDetails;
+  setDelivery: Dispatch<SetStateAction<CourierDeliveryDetails>>;
   isCartOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
@@ -818,6 +955,17 @@ export function CourierCartDetails({
 }) {
   const {
     items,
+    contactDetails,
+    setContactDetails,
+    validatedCheckoutSteps,
+    validateCheckoutStep,
+    invalidateCheckoutStepsFrom,
+    deliveryStep,
+    setDeliveryStep,
+    deliveryLocation,
+    setDeliveryLocation,
+    delivery,
+    setDelivery,
     setItemProvince,
     setItemCommune,
     sourceDocuments,
@@ -833,6 +981,8 @@ export function CourierCartDetails({
   const globalTranslation = useTranslations("Global");
   const pathname = usePathname();
   const router = useRouter();
+  const form = contactDetails;
+  const setForm = setContactDetails;
 
   const total = items.reduce(
     (sum, item) => sum + (getItemTotal(item, getItemProvince(item)) ?? 0),
@@ -858,28 +1008,8 @@ export function CourierCartDetails({
     (item) => item.province && item.province !== "antananarivo",
   );
   const recaptchaRef = useRef<ReCAPTCHA>(null);
-  const [form, setForm] = useState({
-    nom: "",
-    phone: "",
-    whatsapp: "",
-    email: "",
-    paymentReference: "",
-  });
-  const [deliveryStep, setDeliveryStep] = useState<"contact" | "delivery">(
-    "contact",
-  );
-  const [deliveryLocation, setDeliveryLocation] =
-    useState<CourierDeliveryLocation | null>(null);
   const [deliveryLocationError, setDeliveryLocationError] = useState(false);
   const [deliveryTimeError, setDeliveryTimeError] = useState(false);
-  const [delivery, setDelivery] = useState({
-    startTime: "",
-    endTime: "",
-    contactType: "self" as "self" | "other",
-    contactName: "",
-    contactPhone: "",
-    contactEmail: "",
-  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState(false);
@@ -911,6 +1041,8 @@ export function CourierCartDetails({
         setShowCourierLocationsRequired(true);
         return;
       }
+      validateCheckoutStep(2);
+      validateCheckoutStep(3);
       setDeliveryStep("delivery");
       return;
     }
@@ -1030,23 +1162,7 @@ export function CourierCartDetails({
       if (!response.ok) throw new Error(serverError || t("submitError"));
 
       await clearCart();
-      setForm({
-        nom: "",
-        phone: "",
-        whatsapp: "",
-        email: "",
-        paymentReference: "",
-      });
-      setDeliveryStep("contact");
-      setDeliveryLocation(null);
-      setDelivery({
-        startTime: "",
-        endTime: "",
-        contactType: "self",
-        contactName: "",
-        contactPhone: "",
-        contactEmail: "",
-      });
+      setContactDetails(EMPTY_COURIER_CONTACT_DETAILS);
       recaptchaRef.current?.reset();
       setSubmitted(true);
       setSubmissionResult({
@@ -1075,19 +1191,14 @@ export function CourierCartDetails({
 
   return (
     <main className="mx-auto w-full max-w-7xl pt-8 pb-12 ">
-      <Link
-        href={
-          view === "registration"
-            ? "/panier-coursier/paiement"
-            : "/recuperation-traduction-document"
+      <CourierCheckoutBreadcrumbs
+        activeStep={
+          view === "cart" ? 0 : deliveryStep === "contact" ? 2 : 3
         }
-        className="inline-flex items-center gap-2 text-sm font-semibold text-secondary hover:underline"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {view === "registration"
-          ? t("backToPayment")
-          : t("continueSelection")}
-      </Link>
+        validatedSteps={validatedCheckoutSteps}
+        onNavigateToContact={() => setDeliveryStep("contact")}
+        onNavigateToDelivery={() => setDeliveryStep("delivery")}
+      />
       <h1 className="mt-6 text-3xl font-black text-primary">
         {view === "registration"
           ? deliveryStep === "contact"
@@ -1322,6 +1433,8 @@ export function CourierCartDetails({
                 event.preventDefault();
                 setShowSourceDocumentsRequired(true);
                 setShowCourierLocationsRequired(true);
+              } else {
+                validateCheckoutStep(0);
               }
             }}
             className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
@@ -1384,12 +1497,13 @@ export function CourierCartDetails({
                         type={type}
                         name={field}
                         value={form[field]}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          invalidateCheckoutStepsFrom(2);
                           setForm((current) => ({
                             ...current,
                             [field]: event.target.value,
-                          }))
-                        }
+                          }));
+                        }}
                         autoComplete={autoComplete}
                         required
                         className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
@@ -1439,27 +1553,6 @@ export function CourierCartDetails({
                       setDeliveryLocationError(false);
                     }}
                   />
-                  {deliveryLocation ? (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                      <p className="text-slate-600">
-                        {t("selectedDeliveryLocation")}:{" "}
-                        {deliveryLocation.latitude.toFixed(6)},{" "}
-                        {deliveryLocation.longitude.toFixed(6)}
-                      </p>
-                      <a
-                        href={getGoogleMapsLocationUrl(deliveryLocation)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-semibold text-secondary underline"
-                      >
-                        {t("openLocationLink")}
-                      </a>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-slate-500">
-                      {t("selectDeliveryLocation")}
-                    </p>
-                  )}
                   {deliveryLocationError && (
                     <p role="alert" className="text-sm text-red-600">
                       {t("deliveryLocationRequired")}
@@ -1714,7 +1807,13 @@ export function CourierCartDetails({
 }
 
 export function CourierPaymentDetails() {
-  const { items, sourceDocuments } = useCourierCart();
+  const {
+    items,
+    sourceDocuments,
+    validatedCheckoutSteps,
+    validateCheckoutStep,
+    setDeliveryStep,
+  } = useCourierCart();
   const t = useTranslations("CourierCart");
   const globalTranslation = useTranslations("Global");
   const hasMissingSourceDocuments = items.some(
@@ -1735,6 +1834,12 @@ export function CourierPaymentDetails() {
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 pt-8 pb-12 sm:px-6 lg:px-8">
+      <CourierCheckoutBreadcrumbs
+        activeStep={1}
+        validatedSteps={validatedCheckoutSteps}
+        onNavigateToContact={() => setDeliveryStep("contact")}
+        onNavigateToDelivery={() => setDeliveryStep("delivery")}
+      />
       <h1 className="mt-6 text-3xl font-black text-primary">
         {t("paymentTitle")}
       </h1>
@@ -1799,6 +1904,7 @@ export function CourierPaymentDetails() {
             </Link>
             <Link
               href="/panier-coursier/coordonnees"
+              onClick={() => validateCheckoutStep(1)}
               className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
             >
               {t("continueToRegistration")} &nbsp;
@@ -2266,6 +2372,37 @@ export default function CourierCartProvider({
   children: ReactNode;
 }) {
   const [items, setItems] = useState<CourierCartItem[]>([]);
+  const [contactDetails, setContactDetails] =
+    useState<CourierContactDetails>(EMPTY_COURIER_CONTACT_DETAILS);
+  const [validatedCheckoutSteps, setValidatedCheckoutSteps] = useState<
+    CourierCheckoutStep[]
+  >([]);
+  const [deliveryStep, setDeliveryStep] = useState<CourierDeliveryStep>(
+    "contact",
+  );
+  const [deliveryLocation, setDeliveryLocation] =
+    useState<CourierDeliveryLocation | null>(null);
+  const [delivery, setDelivery] = useState<CourierDeliveryDetails>(
+    EMPTY_COURIER_DELIVERY_DETAILS,
+  );
+  const validateCheckoutStep = useCallback((step: CourierCheckoutStep) => {
+    setValidatedCheckoutSteps((current) =>
+      current.includes(step) ? current : [...current, step],
+    );
+  }, []);
+  const invalidateCheckoutStepsFrom = useCallback(
+    (step: CourierCheckoutStep) => {
+      setValidatedCheckoutSteps((current) =>
+        current.filter((validatedStep) => validatedStep < step),
+      );
+      if (step <= 2) setDeliveryStep("contact");
+      if (step === 0) {
+        setDeliveryLocation(null);
+        setDelivery(EMPTY_COURIER_DELIVERY_DETAILS);
+      }
+    },
+    [],
+  );
   const [sourceDocuments, setSourceDocuments] = useState<
     Record<string, CourierSourceDocument[]>
   >({});
@@ -2352,6 +2489,7 @@ export default function CourierCartProvider({
   const setItemProvince = useCallback(
     (slug: string, province: CourierProvince | null) => {
       if (province !== null && !COURIER_PROVINCES.includes(province)) return;
+      invalidateCheckoutStepsFrom(0);
       setItems((currentItems) =>
         currentItems.map((item) =>
           item.slug === slug
@@ -2364,80 +2502,94 @@ export default function CourierCartProvider({
         ),
       );
     },
-    [],
+    [invalidateCheckoutStepsFrom],
   );
 
   const setItemCommune = useCallback(
     (slug: string, commune: CourierCommune | null) => {
       if (commune !== null && !COURIER_COMMUNES.includes(commune)) return;
+      invalidateCheckoutStepsFrom(0);
       setItems((currentItems) =>
         currentItems.map((item) =>
           item.slug === slug ? { ...item, commune } : item,
         ),
       );
     },
-    [],
+    [invalidateCheckoutStepsFrom],
   );
 
-  const addItem = useCallback((item: CourierCartItem) => {
-    setItems((currentItems) => {
-      const existingItem = currentItems.find(
-        (current) => current.slug === item.slug,
-      );
-      if (!existingItem) {
-        return [...currentItems, { ...item, province: null, commune: null }];
-      }
+  const addItem = useCallback(
+    (item: CourierCartItem) => {
+      invalidateCheckoutStepsFrom(0);
+      setItems((currentItems) => {
+        const existingItem = currentItems.find(
+          (current) => current.slug === item.slug,
+        );
+        if (!existingItem) {
+          return [...currentItems, { ...item, province: null, commune: null }];
+        }
 
-      return currentItems.map((current) =>
-        current.slug === item.slug
-          ? {
-              ...item,
-              province: current.province ?? item.province ?? null,
-              commune: current.commune ?? item.commune ?? null,
-            }
-          : current,
-      );
-    });
-  }, []);
+        return currentItems.map((current) =>
+          current.slug === item.slug
+            ? {
+                ...item,
+                province: current.province ?? item.province ?? null,
+                commune: current.commune ?? item.commune ?? null,
+              }
+            : current,
+        );
+      });
+    },
+    [invalidateCheckoutStepsFrom],
+  );
 
-  const removeItem = useCallback((slug: string) => {
-    setItems((currentItems) =>
-      currentItems.filter((item) => item.slug !== slug),
-    );
-    setSourceDocuments((currentDocuments) => {
-      const nextDocuments = { ...currentDocuments };
-      delete nextDocuments[slug];
-      return nextDocuments;
-    });
-    void deleteItemSourceDocuments(slug).catch((error: unknown) => {
-      console.error(
-        `Unable to delete source documents for courier item "${slug}".`,
-        error,
+  const removeItem = useCallback(
+    (slug: string) => {
+      invalidateCheckoutStepsFrom(0);
+      setItems((currentItems) =>
+        currentItems.filter((item) => item.slug !== slug),
       );
-      setSourceStorageError(true);
-    });
-  }, []);
+      setSourceDocuments((currentDocuments) => {
+        const nextDocuments = { ...currentDocuments };
+        delete nextDocuments[slug];
+        return nextDocuments;
+      });
+      void deleteItemSourceDocuments(slug).catch((error: unknown) => {
+        console.error(
+          `Unable to delete source documents for courier item "${slug}".`,
+          error,
+        );
+        setSourceStorageError(true);
+      });
+    },
+    [invalidateCheckoutStepsFrom],
+  );
 
-  const updateQuantity = useCallback((slug: string, value: number) => {
-    const quantity = Math.min(
-      100,
-      Math.max(1, Number.isFinite(value) ? Math.round(value) : 1),
-    );
-    setItems((currentItems) =>
-      currentItems.map((item) => {
-        if (item.slug !== slug) return item;
-        return {
-          ...item,
-          quantity: item.pricesByQuantity ? Math.min(3, quantity) : quantity,
-        };
-      }),
-    );
-  }, []);
+  const updateQuantity = useCallback(
+    (slug: string, value: number) => {
+      invalidateCheckoutStepsFrom(0);
+      const quantity = Math.min(
+        100,
+        Math.max(1, Number.isFinite(value) ? Math.round(value) : 1),
+      );
+      setItems((currentItems) =>
+        currentItems.map((item) => {
+          if (item.slug !== slug) return item;
+          return {
+            ...item,
+            quantity: item.pricesByQuantity ? Math.min(3, quantity) : quantity,
+          };
+        }),
+      );
+    },
+    [invalidateCheckoutStepsFrom],
+  );
 
   const addSourceDocuments = useCallback(
     async (slug: string, files: File[]) => {
       try {
         const savedDocuments = await saveSourceDocuments(slug, files);
+        invalidateCheckoutStepsFrom(0);
         setSourceDocuments((currentDocuments) => ({
           ...currentDocuments,
           [slug]: [...(currentDocuments[slug] ?? []), ...savedDocuments],
@@ -2449,28 +2601,36 @@ export default function CourierCartProvider({
         throw error;
       }
     },
-    [],
+    [invalidateCheckoutStepsFrom],
   );
 
-  const removeSourceDocument = useCallback(async (slug: string, id: string) => {
-    try {
-      await deleteSourceDocument(id);
-      setSourceDocuments((currentDocuments) => ({
-        ...currentDocuments,
-        [slug]: (currentDocuments[slug] ?? []).filter(
-          (document) => document.id !== id,
-        ),
-      }));
-      setSourceStorageError(false);
-    } catch (error) {
-      setSourceStorageError(true);
-      throw error;
-    }
-  }, []);
+  const removeSourceDocument = useCallback(
+    async (slug: string, id: string) => {
+      try {
+        await deleteSourceDocument(id);
+        invalidateCheckoutStepsFrom(0);
+        setSourceDocuments((currentDocuments) => ({
+          ...currentDocuments,
+          [slug]: (currentDocuments[slug] ?? []).filter(
+            (document) => document.id !== id,
+          ),
+        }));
+        setSourceStorageError(false);
+      } catch (error) {
+        setSourceStorageError(true);
+        throw error;
+      }
+    },
+    [invalidateCheckoutStepsFrom],
+  );
 
   const clearCart = useCallback(async () => {
     setItems([]);
     setSourceDocuments({});
+    setValidatedCheckoutSteps([]);
+    setDeliveryStep("contact");
+    setDeliveryLocation(null);
+    setDelivery(EMPTY_COURIER_DELIVERY_DETAILS);
     try {
       await clearSourceDocuments();
       setSourceStorageError(false);
@@ -2483,6 +2643,17 @@ export default function CourierCartProvider({
   const cart = useMemo(
     () => ({
       items,
+      contactDetails,
+      setContactDetails,
+      validatedCheckoutSteps,
+      validateCheckoutStep,
+      invalidateCheckoutStepsFrom,
+      deliveryStep,
+      setDeliveryStep,
+      deliveryLocation,
+      setDeliveryLocation,
+      delivery,
+      setDelivery,
       isCartOpen,
       openCart,
       closeCart,
@@ -2501,6 +2672,13 @@ export default function CourierCartProvider({
     }),
     [
       items,
+      contactDetails,
+      validatedCheckoutSteps,
+      validateCheckoutStep,
+      invalidateCheckoutStepsFrom,
+      deliveryStep,
+      deliveryLocation,
+      delivery,
       isCartOpen,
       openCart,
       closeCart,
