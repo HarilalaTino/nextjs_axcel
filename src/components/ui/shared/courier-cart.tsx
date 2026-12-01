@@ -26,6 +26,7 @@ import {
   FileText,
   Info,
   MapPin,
+  MessageSquareText,
   Minus,
   MoveRight,
   Plus,
@@ -74,6 +75,7 @@ type CourierDeliveryDetails = {
   contactName: string;
   contactPhone: string;
   contactEmail: string;
+  message: string;
 };
 
 const EMPTY_COURIER_DELIVERY_DETAILS: CourierDeliveryDetails = {
@@ -83,6 +85,7 @@ const EMPTY_COURIER_DELIVERY_DETAILS: CourierDeliveryDetails = {
   contactName: "",
   contactPhone: "",
   contactEmail: "",
+  message: "",
 };
 
 type StoredCourierSourceDocument = CourierSourceDocument & {
@@ -353,9 +356,9 @@ type CourierContactDetails = {
   phone: string;
   whatsapp: string;
   email: string;
-  paymentReference: string;
 };
 
+type CourierPaymentMethod = "" | "mvola" | "orange-money";
 type CourierCheckoutStep = 0 | 1 | 2 | 3;
 type CourierDeliveryStep = "contact" | "delivery";
 
@@ -364,7 +367,6 @@ const EMPTY_COURIER_CONTACT_DETAILS: CourierContactDetails = {
   phone: "",
   whatsapp: "",
   email: "",
-  paymentReference: "",
 };
 
 function CourierCheckoutBreadcrumbs({
@@ -456,6 +458,10 @@ type CourierCartContextValue = {
   items: CourierCartItem[];
   contactDetails: CourierContactDetails;
   setContactDetails: Dispatch<SetStateAction<CourierContactDetails>>;
+  paymentMethod: CourierPaymentMethod;
+  setPaymentMethod: Dispatch<SetStateAction<CourierPaymentMethod>>;
+  paymentReference: string;
+  setPaymentReference: Dispatch<SetStateAction<string>>;
   validatedCheckoutSteps: CourierCheckoutStep[];
   validateCheckoutStep: (step: CourierCheckoutStep) => void;
   invalidateCheckoutStepsFrom: (step: CourierCheckoutStep) => void;
@@ -957,6 +963,8 @@ export function CourierCartDetails({
     items,
     contactDetails,
     setContactDetails,
+    paymentMethod,
+    paymentReference,
     validatedCheckoutSteps,
     validateCheckoutStep,
     invalidateCheckoutStepsFrom,
@@ -978,6 +986,7 @@ export function CourierCartDetails({
     isHydrated,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
+  const quoteT = useTranslations("QuotePage");
   const globalTranslation = useTranslations("Global");
   const pathname = usePathname();
   const router = useRouter();
@@ -1089,7 +1098,8 @@ export function CourierCartDetails({
       payload.set("phone", form.phone.trim());
       payload.set("whatsapp", form.whatsapp.trim());
       payload.set("email", form.email.trim());
-      payload.set("paymentReference", form.paymentReference.trim());
+      payload.set("paymentMethod", paymentMethod);
+      payload.set("paymentReference", paymentReference.trim());
       payload.set("deliveryLatitude", String(deliveryLocation.latitude));
       payload.set("deliveryLongitude", String(deliveryLocation.longitude));
       payload.set("deliveryStartTime", delivery.startTime);
@@ -1114,6 +1124,7 @@ export function CourierCartDetails({
           : delivery.contactEmail.trim(),
       );
       payload.set("demande", requestItems.join("\n"));
+      payload.set("message", delivery.message.trim());
       payload.set("origin", "non-specifie");
       payload.set(
         "courierItemLocations",
@@ -1485,7 +1496,6 @@ export function CourierCartDetails({
                       ["phone", "phone", "tel", "tel"],
                       ["whatsapp", "whatsapp", "tel", "tel"],
                       ["email", "email", "email", "email"],
-                      ["paymentReference", "paymentReference", "text", "off"],
                     ] as const
                   ).map(([field, labelKey, type, autoComplete]) => (
                     <label
@@ -1674,6 +1684,29 @@ export function CourierCartDetails({
                 <p className="rounded-lg bg-blue-50 p-4 text-sm text-slate-600">
                   {t("deliveryNote")}
                 </p>
+                <label className="block text-sm font-medium text-primary">
+                  <span className="mb-2 flex items-center gap-2">
+                    <MessageSquareText className="h-4 w-4 text-secondary" />
+                    {quoteT("form.message")}
+                    <span className="font-normal text-slate-500">
+                      ({quoteT("form.optional")})
+                    </span>
+                  </span>
+                  <textarea
+                    name="message"
+                    value={delivery.message}
+                    onChange={(event) =>
+                      setDelivery((current) => ({
+                        ...current,
+                        message: event.target.value,
+                      }))
+                    }
+                    rows={4}
+                    maxLength={2000}
+                    placeholder={quoteT("form.messagePlaceholder")}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                  />
+                </label>
                 <div className="max-w-full overflow-hidden">
                   <div className="origin-top-left scale-[0.84] min-[375px]:scale-100">
                     <ReCAPTCHA
@@ -1810,12 +1843,18 @@ export function CourierPaymentDetails() {
   const {
     items,
     sourceDocuments,
+    paymentMethod,
+    setPaymentMethod,
+    paymentReference,
+    setPaymentReference,
     validatedCheckoutSteps,
     validateCheckoutStep,
+    invalidateCheckoutStepsFrom,
     setDeliveryStep,
   } = useCourierCart();
   const t = useTranslations("CourierCart");
   const globalTranslation = useTranslations("Global");
+  const [showPaymentDetailsError, setShowPaymentDetailsError] = useState(false);
   const hasMissingSourceDocuments = items.some(
     (item) => !sourceDocuments[item.slug]?.length,
   );
@@ -1894,6 +1933,70 @@ export function CourierPaymentDetails() {
             sizes="(max-width: 640px) calc(100vw - 2rem), 672px"
             className="mt-6 h-auto w-full max-w-2xl rounded-xl object-contain"
           />
+          <div className="mt-6 space-y-5 rounded-xl border border-slate-200 bg-white p-5">
+            <fieldset
+              aria-invalid={showPaymentDetailsError && !paymentMethod}
+              className="space-y-3"
+            >
+              <legend className="text-sm font-semibold text-primary">
+                {t("paymentMethod")}
+              </legend>
+              <div className="flex flex-wrap gap-4">
+                {(
+                  [
+                    { value: "mvola", label: t("mvola") },
+                    { value: "orange-money", label: t("orangeMoney") },
+                  ] as const
+                ).map((option) => (
+                  <label
+                    key={option.value}
+                    className="inline-flex items-center gap-2 text-sm text-primary"
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={option.value}
+                      checked={paymentMethod === option.value}
+                      onChange={() => {
+                        invalidateCheckoutStepsFrom(1);
+                        setPaymentMethod(option.value);
+                        setPaymentReference("");
+                        setShowPaymentDetailsError(false);
+                      }}
+                      required
+                      className="accent-secondary"
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="block text-sm font-medium text-primary">
+              {t("paymentReference")}
+              <input
+                type="text"
+                name="paymentReference"
+                value={paymentReference}
+                onChange={(event) => {
+                  invalidateCheckoutStepsFrom(1);
+                  setPaymentReference(event.target.value);
+                  setShowPaymentDetailsError(false);
+                }}
+                autoComplete="off"
+                required
+                aria-invalid={
+                  showPaymentDetailsError && !paymentReference.trim()
+                }
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+              />
+            </label>
+            {showPaymentDetailsError &&
+              (!paymentMethod || !paymentReference.trim()) && (
+                <p role="alert" className="text-sm text-red-600">
+                  {t("paymentDetailsRequired")}
+                </p>
+              )}
+          </div>
           <div className="mt-8 flex flex-wrap items-center justify-end gap-3">
             <Link
               href="/panier-coursier"
@@ -1904,7 +2007,14 @@ export function CourierPaymentDetails() {
             </Link>
             <Link
               href="/panier-coursier/coordonnees"
-              onClick={() => validateCheckoutStep(1)}
+              onClick={(event) => {
+                if (!paymentMethod || !paymentReference.trim()) {
+                  event.preventDefault();
+                  setShowPaymentDetailsError(true);
+                  return;
+                }
+                validateCheckoutStep(1);
+              }}
               className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
             >
               {t("continueToRegistration")} &nbsp;
@@ -2374,6 +2484,9 @@ export default function CourierCartProvider({
   const [items, setItems] = useState<CourierCartItem[]>([]);
   const [contactDetails, setContactDetails] =
     useState<CourierContactDetails>(EMPTY_COURIER_CONTACT_DETAILS);
+  const [paymentMethod, setPaymentMethod] =
+    useState<CourierPaymentMethod>("");
+  const [paymentReference, setPaymentReference] = useState("");
   const [validatedCheckoutSteps, setValidatedCheckoutSteps] = useState<
     CourierCheckoutStep[]
   >([]);
@@ -2397,6 +2510,8 @@ export default function CourierCartProvider({
       );
       if (step <= 2) setDeliveryStep("contact");
       if (step === 0) {
+        setPaymentMethod("");
+        setPaymentReference("");
         setDeliveryLocation(null);
         setDelivery(EMPTY_COURIER_DELIVERY_DETAILS);
       }
@@ -2627,6 +2742,8 @@ export default function CourierCartProvider({
   const clearCart = useCallback(async () => {
     setItems([]);
     setSourceDocuments({});
+    setPaymentMethod("");
+    setPaymentReference("");
     setValidatedCheckoutSteps([]);
     setDeliveryStep("contact");
     setDeliveryLocation(null);
@@ -2645,6 +2762,10 @@ export default function CourierCartProvider({
       items,
       contactDetails,
       setContactDetails,
+      paymentMethod,
+      setPaymentMethod,
+      paymentReference,
+      setPaymentReference,
       validatedCheckoutSteps,
       validateCheckoutStep,
       invalidateCheckoutStepsFrom,
@@ -2673,6 +2794,8 @@ export default function CourierCartProvider({
     [
       items,
       contactDetails,
+      paymentMethod,
+      paymentReference,
       validatedCheckoutSteps,
       validateCheckoutStep,
       invalidateCheckoutStepsFrom,

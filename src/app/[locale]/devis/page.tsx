@@ -489,7 +489,12 @@ export default function QuotePage() {
     }
     setCaptchaError(null);
 
-    const { requestSlugs: selectedSlugs, quantities: selectedQuantities, ...formFields } = form;
+    const {
+      requestSlugs: selectedSlugs,
+      quantities: selectedQuantities,
+      isRegister,
+      ...formFields
+    } = form;
     const selectedRequests = ALL_OPTIONS
       .filter((option) => selectedSlugs.includes(option.slug))
       .map((option) => {
@@ -504,6 +509,7 @@ export default function QuotePage() {
 
     const payload = {
       ...formFields,
+      domicilierAxcel: isRegister,
       demande: selectedRequestLabels.join(', '),
       origin,
       captchaToken,

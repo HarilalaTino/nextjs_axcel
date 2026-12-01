@@ -131,6 +131,7 @@ export async function POST(request: NextRequest) {
       domicilierAxcel,
       captchaToken,
       courierCart,
+      paymentMethod,
       paymentReference,
       courierItemLocations: rawCourierItemLocations,
       deliveryLatitude,
@@ -156,6 +157,7 @@ export async function POST(request: NextRequest) {
       whatsapp,
       email,
       paymentReference,
+      paymentMethod,
       deliveryStartTime,
       deliveryEndTime,
       deliveryContactName,
@@ -164,6 +166,10 @@ export async function POST(request: NextRequest) {
     ];
     if (isCourierCart && requiredCourierFields.some((value) => typeof value !== 'string' || !value.trim())) {
       return NextResponse.json({ error: 'Tous les champs du panier coursier sont requis.' }, { status: 400 });
+    }
+
+    if (isCourierCart && !['mvola', 'orange-money'].includes(String(paymentMethod))) {
+      return NextResponse.json({ error: 'Moyen de paiement invalide.' }, { status: 400 });
     }
 
     if (isCourierCart && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
@@ -327,15 +333,18 @@ export async function POST(request: NextRequest) {
     const originLabel = ORIGIN_LABELS[String(origin)];
 
     const requestLabel = toSingleLine(requestType);
-    const subject = `Nouvelle demande de devis - ${requestLabel} (${originLabel})`;
+    const subject = isCourierCart
+      ? `Nouvelle demande coursier - ${requestLabel}`
+      : `Nouvelle demande de devis - ${requestLabel} (${originLabel})`;
 
     const senderAddress = process.env.SMTP_FROM || 'devis@axcel.mg';
     const recipientAddress = process.env.DEVIS_TO || 'contact@axcel.mg';
     const copiedIn = process.env.DEVIS_CC?.split(',').map((item) => item.trim()).filter(Boolean) ?? ['crm@axcel.mg'];
 
-    const safeMessage = message
-      ? escapeHtml(String(message).slice(0, 2000)).replace(/\r?\n/g, '<br />')
-      : 'Aucun message fourni';
+    const hasMessage = typeof message === 'string' && message.trim() !== '';
+    const safeMessage = hasMessage
+      ? escapeHtml(message.trim().slice(0, 2000)).replace(/\r?\n/g, '<br />')
+      : '';
 
     const safeAttachmentList = attachmentDetails.length > 0
       ? `<ul>${attachmentDetails.map((detail) => (
@@ -345,9 +354,12 @@ export async function POST(request: NextRequest) {
 
     const safeCourierItemLocations = courierItemLocations.length > 0
       ? `<ul>${courierItemLocations.map((location) => (
-        `<li><strong>${escapeHtml(toSingleLine(location.label))}</strong> — ${escapeHtml(PROVINCE_LABELS[location.province])}${location.commune ? ` — Commune : ${escapeHtml(location.commune)}` : ''}</li>`
+        `<li><strong style="color: #ff6341;">${escapeHtml(toSingleLine(location.label))}</strong> — ${escapeHtml(PROVINCE_LABELS[location.province])}${location.commune ? ` — Commune : ${escapeHtml(location.commune)}` : ''}</li>`
       )).join('')}</ul>`
       : '';
+    const safeCourierRequestTitle = courierItemLocations
+      .map((location) => escapeHtml(toSingleLine(location.label)))
+      .join(', ');
 
     const deliveryLatitudeNumber = Number(deliveryLatitude);
     const deliveryLongitudeNumber = Number(deliveryLongitude);
@@ -357,23 +369,24 @@ export async function POST(request: NextRequest) {
 
     const html = `
       <div style="font-family: Arial, sans-serif; line-height: 1.7; color: #152039;">
-        <h2 style="margin-bottom: 12px;">Nouvelle demande de devis</h2>
+        ${isCourierCart
+          ? `<h2 style="margin-bottom: 12px; color: #ff6341;">${safeCourierRequestTitle}</h2>`
+          : '<h2 style="margin-bottom: 12px;">Nouvelle demande de devis</h2>'}
         <p><strong>Nom :</strong> ${escapeHtml(nom)}</p>
         <p><strong>Téléphone :</strong> ${escapeHtml(phone)}</p>
         ${whatsapp ? `<p><strong>WhatsApp :</strong> ${escapeHtml(whatsapp)}</p>` : ''}
         ${email ? `<p><strong>Email :</strong> ${escapeHtml(email)}</p>` : ''}
-        ${isCourierCart ? `<p><strong>Référence de paiement :</strong> ${escapeHtml(paymentReference)}</p>` : ''}
+        ${isCourierCart ? `<p><strong>Moyen de paiement :</strong> ${paymentMethod === 'mvola' ? 'MVola' : 'Orange Money'}</p><p><strong>Référence de paiement :</strong> ${escapeHtml(paymentReference)}</p>` : ''}
         ${isCourierCart ? `<h3>Localisation par dossier</h3>${safeCourierItemLocations}` : ''}
-        <p><strong>Origine :</strong> ${escapeHtml(originLabel)}</p>
+        ${isCourierCart ? '' : `<p><strong>Origine :</strong> ${escapeHtml(originLabel)}</p>`}
         <p><strong>Type de demande :</strong> ${escapeHtml(requestLabel)}</p>
-        <p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>
-        <p><strong>Message :</strong></p>
-        <p>${safeMessage}</p>
+        ${isCourierCart ? '' : `<p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>`}
+        ${hasMessage || !isCourierCart
+          ? `<p><strong>Message :</strong></p><p>${hasMessage ? safeMessage : 'Aucun message fourni'}</p>`
+          : ''}
         ${isCourierCart ? `
           <h3>Livraison du dossier</h3>
           <p><strong>Lieu :</strong> <a href="${escapeHtml(deliveryMapUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir la localisation sur Google Maps</a></p>
-          <p><strong>Coordonnées GPS :</strong> ${deliveryLatitudeNumber.toFixed(6)}, ${deliveryLongitudeNumber.toFixed(6)}</p>
-          <p><strong>Délai prévu :</strong> 5 jours</p>
           <p><strong>Préférence d'heure :</strong> de ${escapeHtml(deliveryStartTime)} à ${escapeHtml(deliveryEndTime)}</p>
           <p><strong>Contact à la livraison :</strong> ${deliveryContactType === 'self' ? 'Le client' : 'Une autre personne'}</p>
           <p><strong>Nom du contact :</strong> ${escapeHtml(deliveryContactName)}</p>
