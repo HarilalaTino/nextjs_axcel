@@ -23,6 +23,12 @@ export const COURIER_COMMUNES = [
   'Ivato',
   'Talatamaty',
   'Antehiroka',
+  'tana I – analakely',
+  'tana II - ambanidia',
+  'tana III - antaninandro',
+  'tana IV - anosy',
+  'tana V - ambatomainty',
+  'tana VI - ambohimanarina',
 ] as const;
 
 export type CourierCommune = (typeof COURIER_COMMUNES)[number];
@@ -34,13 +40,10 @@ export const COURIER_COMMUNE_REQUIRED_SLUGS = [
 ] as const;
 
 export function requiresCourierCommune(
-  slug: string,
+  _slug: string,
   province: CourierProvince | null | undefined,
 ): boolean {
-  return (
-    province === 'antananarivo'
-    && (COURIER_COMMUNE_REQUIRED_SLUGS as readonly string[]).includes(slug)
-  );
+  return province === 'antananarivo';
 }
 
 export const COURIER_PROVINCE_UNIT_PRICES: Record<string, Partial<Record<CourierProvince, number>>> = {
