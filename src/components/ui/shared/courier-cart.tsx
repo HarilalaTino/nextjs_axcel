@@ -389,8 +389,11 @@ function CourierCheckoutBreadcrumbs({
   ] as const;
 
   return (
-    <nav aria-label={t("checkoutProgress")} className="mb-6">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
+    <nav
+      aria-label={t("checkoutProgress")}
+      className="mb-6 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0"
+    >
+      <ol className="flex w-max min-w-full flex-nowrap items-center gap-x-2 gap-y-2 text-sm sm:flex-wrap">
         {steps.map((step, index) => {
           const label = `${index + 1}. ${step.label}`;
           const isCurrent = index === activeStep;
@@ -414,7 +417,10 @@ function CourierCheckoutBreadcrumbs({
               : "text-slate-400";
 
           return (
-            <li key={`${step.href}-${index}`} className="flex items-center gap-2">
+            <li
+              key={`${step.href}-${index}`}
+              className="flex shrink-0 items-center gap-2"
+            >
               {index > 0 && (
                 <MoveRight
                   aria-hidden="true"
@@ -850,7 +856,7 @@ function CourierCartButton() {
   };
 
   return (
-    <div className="fixed bottom-5 right-18 z-50">
+    <div className="fixed bottom-5 left-1/2 right-auto z-50 -translate-x-1/2 sm:left-auto sm:right-18 sm:translate-x-0">
       {isCartOpen && (
         <section
           aria-label={t("title")}
@@ -1201,7 +1207,11 @@ export function CourierCartDetails({
   };
 
   return (
-    <main className="mx-auto w-full max-w-7xl pt-8 pb-12 ">
+    <main
+      className={`mx-auto w-full max-w-7xl pt-8 pb-12 ${
+        view === "cart" ? "px-4 sm:px-6 lg:px-8" : ""
+      }`}
+    >
       <CourierCheckoutBreadcrumbs
         activeStep={
           view === "cart" ? 0 : deliveryStep === "contact" ? 2 : 3
@@ -1232,8 +1242,8 @@ export function CourierCartDetails({
             {globalTranslation("documentsRequired")}
           </p>
           <div className="mt-8 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="w-full min-w-[1320px] text-left text-sm text-primary">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <table className="block w-full text-left text-sm text-primary xl:table xl:min-w-[1320px]">
+              <thead className="hidden bg-slate-50 text-xs uppercase text-slate-500 xl:table-header-group">
                 <tr>
                   <th scope="col" className="w-72 px-3 py-3 font-semibold">
                     {t("uploadSourceDocuments")}
@@ -1269,10 +1279,16 @@ export function CourierCartDetails({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="block divide-y divide-slate-200 xl:table-row-group">
                 {items.map((item) => (
-                  <tr key={item.slug}>
-                    <td className="px-3 py-3 align-top">
+                  <tr
+                    key={item.slug}
+                    className="mb-3 block rounded-xl border border-slate-200 bg-white p-3 last:mb-0 xl:table-row xl:rounded-none xl:border-0 xl:p-0"
+                  >
+                    <td className="block px-1 py-3 text-left align-top xl:table-cell xl:px-3 xl:text-left">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                        {t("uploadSourceDocuments")}
+                      </span>
                       <SourceDocumentUpload
                         slug={item.slug}
                         documents={sourceDocuments[item.slug] ?? []}
@@ -1285,10 +1301,16 @@ export function CourierCartDetails({
                         onRemove={removeSourceDocument}
                       />
                     </td>
-                    <td className="px-4 py-3 align-top font-medium">
+                    <td className="block px-1 py-3 text-left align-top font-medium xl:table-cell xl:px-4 xl:text-left">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                        {t("documents")}
+                      </span>
                       <CourierCartItemLabel item={item} pathname={pathname} />
                     </td>
-                    <td className="px-4 py-3 align-top">
+                    <td className="block px-1 py-3 text-left align-top xl:table-cell xl:px-4">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                        {t("province")}
+                      </span>
                       <label className="block text-xs font-semibold text-primary">
                         <span className="sr-only">{t("province")}</span>
                         <select
@@ -1323,44 +1345,56 @@ export function CourierCartDetails({
                       </label>
                     </td>
                     {hasCommuneItems && (
-                      <td className="px-4 py-3 align-top">
+                      <td className="block px-1 py-3 text-left align-top xl:table-cell xl:px-4">
                         {requiresCourierCommune(item.slug, item.province) && (
-                          <label className="block text-xs font-semibold text-primary">
-                            <span className="sr-only">{t("commune")}</span>
-                            <select
-                              value={item.commune ?? ""}
-                              onChange={(event) =>
-                                setItemCommune(
-                                  item.slug,
-                                  COURIER_COMMUNES.find(
-                                    (option) => option === event.target.value,
-                                  ) ?? null,
-                                )
-                              }
-                              aria-label={`${item.label}: ${t("commune")}`}
-                              aria-required="true"
-                              aria-invalid={
-                                showCourierLocationsRequired && !item.commune
-                              }
-                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 font-normal outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-                            >
-                              <option value="">{t("selectCommune")}</option>
-                              {COURIER_COMMUNES.map((commune) => (
-                                <option key={commune} value={commune}>
-                                  {commune}
-                                </option>
-                              ))}
-                            </select>
-                            {showCourierLocationsRequired && !item.commune && (
-                              <span role="alert" className="mt-1 block text-xs font-normal text-red-600">
-                                {t("communeRequired")}
-                              </span>
-                            )}
-                          </label>
+                          <>
+                            <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                              {t("commune")}
+                            </span>
+                            <label className="block text-xs font-semibold text-primary">
+                              <span className="sr-only">{t("commune")}</span>
+                              <select
+                                value={item.commune ?? ""}
+                                onChange={(event) =>
+                                  setItemCommune(
+                                    item.slug,
+                                    COURIER_COMMUNES.find(
+                                      (option) => option === event.target.value,
+                                    ) ?? null,
+                                  )
+                                }
+                                aria-label={`${item.label}: ${t("commune")}`}
+                                aria-required="true"
+                                aria-invalid={
+                                  showCourierLocationsRequired && !item.commune
+                                }
+                                className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 font-normal outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                              >
+                                <option value="">{t("selectCommune")}</option>
+                                {COURIER_COMMUNES.map((commune) => (
+                                  <option key={commune} value={commune}>
+                                    {commune}
+                                  </option>
+                                ))}
+                              </select>
+                              {showCourierLocationsRequired &&
+                                !item.commune && (
+                                  <span
+                                    role="alert"
+                                    className="mt-1 block text-xs font-normal text-red-600"
+                                  >
+                                    {t("communeRequired")}
+                                  </span>
+                                )}
+                            </label>
+                          </>
                         )}
                       </td>
                     )}
-                    <td className="px-4 py-3 text-right align-top">
+                    <td className="block px-1 py-3 text-left align-top xl:table-cell xl:px-4 xl:text-right">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                        {t("copy")}
+                      </span>
                       <input
                         type="number"
                         min={1}
@@ -1373,14 +1407,20 @@ export function CourierCartDetails({
                         className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-right"
                       />
                     </td>
-                    <td className="px-4 py-3 text-right align-top font-semibold">
+                    <td className="block px-1 py-3 text-left align-top font-semibold xl:table-cell xl:px-4 xl:text-right">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                        {t("lineTotal")}
+                      </span>
                       {getItemTotal(item, getItemProvince(item)) === null
                         ? item.price || t("priceToBeProvided")
                         : formatPrice(
                             getItemTotal(item, getItemProvince(item))!,
                           )}
                     </td>
-                    <td className="px-4 py-3 text-right align-top">
+                    <td className="block px-1 py-3 text-left align-top xl:table-cell xl:px-4 xl:text-right">
+                      <span className="mb-1 block text-xs font-semibold uppercase text-slate-500 xl:hidden">
+                        {t("actions")}
+                      </span>
                       <button
                         type="button"
                         onClick={() => removeItem(item.slug)}
@@ -1394,25 +1434,25 @@ export function CourierCartDetails({
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-slate-50">
-                <tr>
+              <tfoot className="block bg-slate-50 xl:table-footer-group">
+                <tr className="flex items-center justify-between border-t border-slate-200 xl:table-row xl:border-0">
                   <th
                     scope="row"
                     colSpan={hasCommuneItems ? 5 : 4}
-                    className="px-4 py-4 text-left font-bold"
+                    className="block px-4 py-4 text-left font-bold xl:table-cell"
                   >
                     {t("total")}
                   </th>
-                  <td className="px-4 py-4 text-right font-bold">
+                  <td className="block px-4 py-4 text-right font-bold xl:table-cell">
                     {formatPrice(total)}
                   </td>
-                  <td />
+                  <td className="hidden xl:table-cell" />
                 </tr>
                 {hasUnpricedItems && (
-                  <tr>
+                  <tr className="block xl:table-row">
                     <td
                       colSpan={hasCommuneItems ? 7 : 6}
-                      className="px-4 pb-4 text-right text-xs text-slate-500"
+                      className="block px-4 pb-4 text-right text-xs text-slate-500 xl:table-cell"
                     >
                       {t("excludingUnpricedItems")}
                     </td>
@@ -1448,7 +1488,7 @@ export function CourierCartDetails({
                 validateCheckoutStep(0);
               }
             }}
-            className="mt-8 inline-flex float-right w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
+            className="mt-8 inline-flex w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
           >
             {t("continueToPayment")} &nbsp;
             <MoveRight />
