@@ -55,7 +55,6 @@ export default function CourierDiplomaSelection({
   const {
     items: cartItems,
     isHydrated,
-    province,
     addItem,
     removeItem,
     openCart,
@@ -136,9 +135,11 @@ export default function CourierDiplomaSelection({
       <ul className="mt-4 space-y-3" aria-label="Options de documents">
         {options.map((option) => {
           const selected = selectedSlugs.includes(option.slug);
+          const cartItem = cartItems.find((item) => item.slug === option.slug);
           const quantity = selected
-            ? cartItems.find((item) => item.slug === option.slug)?.quantity ?? quantities[option.slug] ?? 1
+            ? cartItem?.quantity ?? quantities[option.slug] ?? 1
             : quantities[option.slug] ?? 1;
+          const province = cartItem?.province ?? 'antananarivo';
           const price = getOptionPrice(option, quantity, province);
           const displayLabel = option.price && !price ? `${option.label} : ${option.price}` : option.label;
 

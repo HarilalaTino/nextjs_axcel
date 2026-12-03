@@ -213,7 +213,16 @@ export default function HeroServices() {
                 ))}
                 <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/70 to-transparent" />
 
-                <div className="absolute block inset-x-0 top-0 z-20 px-6 pt-8 sm:pt-14 md:hidden lg:px-8 lg:pt-20">
+                <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-4 sm:top-5 sm:px-6">
+                    <Link
+                        href="/recuperation-traduction-document"
+                        className="hero-courier-cta-pulse pointer-events-auto inline-flex w-full max-w-[90vw] items-center justify-center rounded-full bg-secondary px-4 py-2 text-center text-xs font-bold leading-snug text-white transition-transform duration-300 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-secondary sm:w-auto sm:px-6 sm:py-3 sm:text-base"
+                    >
+                        {t('heroCourierCta')}
+                    </Link>
+                </div>
+
+                <div className="absolute block inset-x-0 top-0 z-20 px-6 pt-20 sm:pt-24 md:hidden lg:px-8">
                     <div className="mx-auto max-w-7xl">
                         <div className="max-w-2xl">
                             <h1 className="text-2xl xs:text-3xl font-bold leading-tight text-white sm:text-4xl lg:text-[2.75rem]">

@@ -73,13 +73,32 @@
   animation: fade-up-in 0.8s 0.16s ease-out both;
 }
 
+.hero-courier-cta-pulse {
+  animation: hero-courier-cta-pulse 2s ease-in-out infinite;
+}
+
+.hero-courier-cta-pulse:hover,
+.hero-courier-cta-pulse:focus-visible {
+  animation-play-state: paused;
+}
+
+@keyframes hero-courier-cta-pulse {
+  0%, 100% {
+    box-shadow: 0 8px 18px rgb(255 99 65 / 65%), 0 0 0 0 rgb(255 99 65 / 50%);
+  }
+  50% {
+    box-shadow: 0 12px 32px rgb(255 99 65 / 95%), 0 0 0 8px rgb(255 99 65 / 35%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-creation-section,
   .page-creation-content-left,
   .page-creation-content-right,
   .page-creation-media-left,
   .page-creation-media-right,
-  .page-creation-price {
+  .page-creation-price,
+  .hero-courier-cta-pulse {
     animation: none;
   }
 }
