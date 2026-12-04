@@ -4,7 +4,7 @@ export const COURIER_PROVINCES = [
   'fianarantsoa',
   'antsirabe',
   'mahajanga',
-  'antiranana',
+  'Antsiranana',
   'toliara',
 ] as const;
 
@@ -52,7 +52,7 @@ export const COURIER_PROVINCE_UNIT_PRICES: Record<string, Partial<Record<Courier
     fianarantsoa: 49900,
     antsirabe: 49900,
     mahajanga: 49900,
-    antiranana: 49900,
+    Antsiranana: 49900,
     toliara: 49900,
   },
 };

@@ -82,7 +82,7 @@ const PROVINCE_LABELS: Record<string, string> = {
   fianarantsoa: 'Fianarantsoa',
   antsirabe: 'Antsirabe',
   mahajanga: 'Mahajanga',
-  antiranana: 'Antiranana',
+  Antsiranana: 'Antsiranana',
   toliara: 'Toliara',
 };
 

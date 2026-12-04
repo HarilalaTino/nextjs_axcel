@@ -573,7 +573,7 @@ const COURIER_DELIVERY_MAP_CENTERS: Record<
   fianarantsoa: { latitude: -21.4536, longitude: 47.0857 },
   antsirabe: { latitude: -19.8659, longitude: 47.0333 },
   mahajanga: { latitude: -15.7167, longitude: 46.3167 },
-  antiranana: { latitude: -12.2787, longitude: 49.2917 },
+  Antsiranana: { latitude: -12.2787, longitude: 49.2917 },
   toliara: { latitude: -23.3515, longitude: 43.6855 },
 };
 
@@ -1473,7 +1473,8 @@ export function CourierCartDetails({
                 {t("courierLocationsRequired")}
               </p>
             )}
-          <Link
+            <div className="mt-8 flex flex-wrap items-center justify-end gap-3">
+              <Link
             href="/panier-coursier/paiement"
             onClick={(event) => {
               if (
@@ -1488,11 +1489,13 @@ export function CourierCartDetails({
                 validateCheckoutStep(0);
               }
             }}
-            className="mt-8 inline-flex w-full items-center justify-center rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
+            className="mt-8 inline-flex w-full items-center justify-end rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
           >
             {t("continueToPayment")} &nbsp;
             <MoveRight />
           </Link>
+            </div>
+          
         </>
       ) : (
         <>
