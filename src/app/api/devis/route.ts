@@ -84,6 +84,7 @@ const PROVINCE_LABELS: Record<string, string> = {
   mahajanga: 'Mahajanga',
   Antsiranana: 'Antsiranana',
   toliara: 'Toliara',
+  other: 'Autre (hors Madagascar)',
 };
 
 const escapeHtml = (value: unknown): string =>
@@ -152,20 +153,28 @@ export async function POST(request: NextRequest) {
     }
 
     const requiredCourierFields = [
-      nom,
-      phone,
-      whatsapp,
-      email,
-      paymentReference,
-      paymentMethod,
-      deliveryStartTime,
-      deliveryEndTime,
-      deliveryContactName,
-      deliveryContactPhone,
-      deliveryContactEmail,
-    ];
-    if (isCourierCart && requiredCourierFields.some((value) => typeof value !== 'string' || !value.trim())) {
-      return NextResponse.json({ error: 'Tous les champs du panier coursier sont requis.' }, { status: 400 });
+      { label: 'nom', value: nom },
+      { label: 'téléphone', value: phone },
+      { label: 'WhatsApp', value: whatsapp },
+      { label: 'email', value: email },
+      { label: 'référence de paiement', value: paymentReference },
+      { label: 'moyen de paiement', value: paymentMethod },
+      { label: 'heure de début de livraison', value: deliveryStartTime },
+      { label: 'heure de fin de livraison', value: deliveryEndTime },
+      { label: 'nom du contact de livraison', value: deliveryContactName },
+      { label: 'téléphone du contact de livraison', value: deliveryContactPhone },
+      { label: 'email du contact de livraison', value: deliveryContactEmail },
+    ] as const;
+    const missingCourierFields = requiredCourierFields
+      .filter(({ value }) => typeof value !== 'string' || !value.trim())
+      .map(({ label }) => label);
+    if (isCourierCart && missingCourierFields.length > 0) {
+      return NextResponse.json(
+        {
+          error: `Tous les champs du panier coursier sont requis. Champs manquants : ${missingCourierFields.join(', ')}.`,
+        },
+        { status: 400 },
+      );
     }
 
     if (isCourierCart && !['mvola', 'orange-money'].includes(String(paymentMethod))) {

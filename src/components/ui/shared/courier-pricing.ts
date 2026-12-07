@@ -6,6 +6,7 @@ export const COURIER_PROVINCES = [
   'mahajanga',
   'Antsiranana',
   'toliara',
+  'other',
 ] as const;
 
 export type CourierProvince = (typeof COURIER_PROVINCES)[number];

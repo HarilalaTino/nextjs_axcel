@@ -30,6 +30,9 @@ import {
   Minus,
   MoveRight,
   Plus,
+  Search,
+  Satellite,
+  Map,
   ShoppingCart,
   Trash2,
   X,
@@ -47,6 +50,7 @@ import {
 } from "./courier-pricing";
 
 const CART_STORAGE_KEY = "axcel-courier-cart";
+const CHECKOUT_STORAGE_KEY = "axcel-courier-checkout";
 const SOURCE_DATABASE_NAME = "axcel-courier-cart-files";
 const SOURCE_STORE_NAME = "source-documents";
 const SOURCE_MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -66,6 +70,13 @@ export type CourierSourceDocument = {
 type CourierDeliveryLocation = {
   latitude: number;
   longitude: number;
+};
+
+type CourierPlaceSearchResult = {
+  place_id: number;
+  display_name: string;
+  lat: string;
+  lon: string;
 };
 
 type CourierDeliveryDetails = {
@@ -369,6 +380,63 @@ const EMPTY_COURIER_CONTACT_DETAILS: CourierContactDetails = {
   email: "",
 };
 
+type StoredCourierCheckoutState = {
+  contactDetails: CourierContactDetails;
+  paymentMethod: CourierPaymentMethod;
+  paymentReference: string;
+  validatedCheckoutSteps: CourierCheckoutStep[];
+  deliveryStep: CourierDeliveryStep;
+  deliveryLocation: CourierDeliveryLocation | null;
+  delivery: CourierDeliveryDetails;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCourierCheckoutState(
+  value: unknown,
+): value is StoredCourierCheckoutState {
+  if (!isRecord(value)) return false;
+  const contactDetails = value.contactDetails;
+  const delivery = value.delivery;
+  const deliveryLocation = value.deliveryLocation;
+
+  return (
+    isRecord(contactDetails) &&
+    ["nom", "phone", "whatsapp", "email"].every(
+      (field) => typeof contactDetails[field] === "string",
+    ) &&
+    (value.paymentMethod === "" ||
+      value.paymentMethod === "mvola" ||
+      value.paymentMethod === "orange-money") &&
+    typeof value.paymentReference === "string" &&
+    Array.isArray(value.validatedCheckoutSteps) &&
+    value.validatedCheckoutSteps.every(
+      (step) => step === 0 || step === 1 || step === 2 || step === 3,
+    ) &&
+    (value.deliveryStep === "contact" || value.deliveryStep === "delivery") &&
+    (deliveryLocation === null ||
+      (isRecord(deliveryLocation) &&
+        typeof deliveryLocation.latitude === "number" &&
+        Number.isFinite(deliveryLocation.latitude) &&
+        deliveryLocation.latitude >= -90 &&
+        deliveryLocation.latitude <= 90 &&
+        typeof deliveryLocation.longitude === "number" &&
+        Number.isFinite(deliveryLocation.longitude) &&
+        deliveryLocation.longitude >= -180 &&
+        deliveryLocation.longitude <= 180)) &&
+    isRecord(delivery) &&
+    typeof delivery.startTime === "string" &&
+    typeof delivery.endTime === "string" &&
+    (delivery.contactType === "self" || delivery.contactType === "other") &&
+    typeof delivery.contactName === "string" &&
+    typeof delivery.contactPhone === "string" &&
+    typeof delivery.contactEmail === "string" &&
+    typeof delivery.message === "string"
+  );
+}
+
 function CourierCheckoutBreadcrumbs({
   activeStep,
   validatedSteps,
@@ -575,6 +643,7 @@ const COURIER_DELIVERY_MAP_CENTERS: Record<
   mahajanga: { latitude: -15.7167, longitude: 46.3167 },
   Antsiranana: { latitude: -12.2787, longitude: 49.2917 },
   toliara: { latitude: -23.3515, longitude: 43.6855 },
+  other: { latitude: -18.8792, longitude: 47.5079 },
 };
 
 function getGoogleMapsLocationUrl(location: CourierDeliveryLocation) {
@@ -637,6 +706,16 @@ function CourierDeliveryMap({
   const [zoom, setZoom] = useState(14);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [mapLoadError, setMapLoadError] = useState(false);
+  const [mapType, setMapType] = useState<"street" | "satellite">("street");
+  const [placeSearchQuery, setPlaceSearchQuery] = useState("");
+  const [placeSearchResults, setPlaceSearchResults] = useState<
+    CourierPlaceSearchResult[]
+  >([]);
+  const [placeSearchMessage, setPlaceSearchMessage] = useState<
+    "error" | "empty" | null
+  >(null);
+  const [isSearchingPlaces, setIsSearchingPlaces] = useState(false);
+  const searchAbortControllerRef = useRef<AbortController | null>(null);
   const centerPixels = locationToWorldPixels(center, zoom);
   const centerTileX = Math.floor(centerPixels.x / 256);
   const centerTileY = Math.floor(centerPixels.y / 256);
@@ -651,12 +730,75 @@ function CourierDeliveryMap({
       const wrappedTileX = ((tileX % tileCount) + tileCount) % tileCount;
       tiles.push({
         key: `${zoom}-${tileX}-${tileY}`,
-        src: `https://tile.openstreetmap.org/${zoom}/${wrappedTileX}/${tileY}.png`,
+        src:
+          mapType === "street"
+            ? `https://tile.openstreetmap.org/${zoom}/${wrappedTileX}/${tileY}.png`
+            : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${tileY}/${wrappedTileX}`,
         left: tileX * 256 - centerPixels.x,
         top: tileY * 256 - centerPixels.y,
       });
     }
   }
+
+  useEffect(
+    () => () => searchAbortControllerRef.current?.abort(),
+    [],
+  );
+
+  const handlePlaceSearch = async () => {
+    const query = placeSearchQuery.trim();
+    if (!query) return;
+
+    searchAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortControllerRef.current = controller;
+    setIsSearchingPlaces(true);
+    setPlaceSearchMessage(null);
+    setPlaceSearchResults([]);
+
+    try {
+      const params = new URLSearchParams({
+        format: "jsonv2",
+        limit: "5",
+        q: query,
+      });
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+        { signal: controller.signal },
+      );
+      if (!response.ok) throw new Error("Place search request failed");
+
+      const results: CourierPlaceSearchResult[] = await response.json();
+      if (searchAbortControllerRef.current !== controller) return;
+      setPlaceSearchResults(results);
+      if (results.length === 0) setPlaceSearchMessage("empty");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (searchAbortControllerRef.current === controller) {
+        setPlaceSearchMessage("error");
+      }
+    } finally {
+      if (searchAbortControllerRef.current === controller) {
+        setIsSearchingPlaces(false);
+      }
+    }
+  };
+
+  const selectPlace = (result: CourierPlaceSearchResult) => {
+    const location = {
+      latitude: Number(result.lat),
+      longitude: Number(result.lon),
+    };
+    if (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) {
+      setPlaceSearchMessage("error");
+      return;
+    }
+    setCenter(location);
+    setZoom(16);
+    onSelect(location);
+    setPlaceSearchResults([]);
+    setPlaceSearchQuery(result.display_name);
+  };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -714,7 +856,77 @@ function CourierDeliveryMap({
     : null;
 
   return (
-    <div>
+    <div className="space-y-3">
+      <div
+        className="flex max-w-3xl gap-2"
+        role="search"
+      >
+        <label htmlFor="courier-place-search" className="sr-only">
+          {t("searchPlace")}
+        </label>
+        <input
+          id="courier-place-search"
+          type="search"
+          value={placeSearchQuery}
+          onChange={(event) => {
+            searchAbortControllerRef.current?.abort();
+            searchAbortControllerRef.current = null;
+            setIsSearchingPlaces(false);
+            setPlaceSearchQuery(event.target.value);
+            setPlaceSearchMessage(null);
+            setPlaceSearchResults([]);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void handlePlaceSearch();
+            }
+          }}
+          placeholder={t("searchPlacePlaceholder")}
+          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+        />
+        <button
+          type="button"
+          onClick={() => void handlePlaceSearch()}
+          disabled={isSearchingPlaces || !placeSearchQuery.trim()}
+          className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Search className="h-4 w-4" aria-hidden="true" />
+          {isSearchingPlaces ? t("searchingPlaces") : t("searchPlace")}
+        </button>
+      </div>
+      {placeSearchMessage && (
+        <p
+          role={placeSearchMessage === "error" ? "alert" : "status"}
+          className={`max-w-3xl text-sm ${
+            placeSearchMessage === "error" ? "text-red-600" : "text-slate-600"
+          }`}
+        >
+          {t(
+            placeSearchMessage === "error"
+              ? "placeSearchError"
+              : "placeSearchEmpty",
+          )}
+        </p>
+      )}
+      {placeSearchResults.length > 0 && (
+        <ul
+          aria-label={t("placeSearchResults")}
+          className="max-w-3xl divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white"
+        >
+          {placeSearchResults.map((result) => (
+            <li key={result.place_id}>
+              <button
+                type="button"
+                onClick={() => selectPlace(result)}
+                className="w-full px-3 py-2 text-left text-sm text-primary hover:bg-slate-50"
+              >
+                {result.display_name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div
         ref={mapRef}
         onPointerDown={handlePointerDown}
@@ -764,6 +976,37 @@ function CourierDeliveryMap({
           )}
         </div>
         <div
+          className="absolute left-3 top-3 z-10 flex overflow-hidden rounded-lg border border-slate-300 bg-white shadow"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => setMapType("street")}
+            aria-pressed={mapType === "street"}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium ${
+              mapType === "street"
+                ? "bg-primary text-white"
+                : "text-primary hover:bg-slate-100"
+            }`}
+          >
+            <Map className="h-4 w-4" aria-hidden="true" />
+            {t("streetView")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMapType("satellite")}
+            aria-pressed={mapType === "satellite"}
+            className={`inline-flex items-center gap-1.5 border-l border-slate-200 px-3 py-2 text-xs font-medium ${
+              mapType === "satellite"
+                ? "bg-primary text-white"
+                : "text-primary hover:bg-slate-100"
+            }`}
+          >
+            <Satellite className="h-4 w-4" aria-hidden="true" />
+            {t("satelliteView")}
+          </button>
+        </div>
+        <div
           className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow"
           onPointerDown={(event) => event.stopPropagation()}
         >
@@ -786,15 +1029,32 @@ function CourierDeliveryMap({
             <Minus className="h-4 w-4" />
           </button>
         </div>
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noreferrer"
-          className="absolute bottom-1 right-1 z-10 rounded bg-white/90 px-1.5 py-0.5 text-[10px] text-slate-700 underline"
+        <div
+          className="absolute bottom-1 right-1 z-10 rounded bg-white/90 px-1.5 py-0.5 text-[10px] text-slate-700"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          © OpenStreetMap
-        </a>
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            © OpenStreetMap contributors
+          </a>
+          {mapType === "satellite" && (
+            <>
+              {" · "}
+              <a
+                href="https://www.esri.com/en-us/legal/terms/full-master-agreement"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                © Esri, Maxar, Earthstar Geographics
+              </a>
+            </>
+          )}
+        </div>
       </div>
       {mapLoadError && (
         <p role="status" className="mt-2 text-sm text-red-600">
@@ -1489,7 +1749,7 @@ export function CourierCartDetails({
                 validateCheckoutStep(0);
               }
             }}
-            className="mt-8 inline-flex w-full items-center justify-end rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 sm:w-auto"
+            className="mt-8 inline-flex items-center justify-end rounded-full bg-secondary px-8 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90"
           >
             {t("continueToPayment")} &nbsp;
             <MoveRight />
@@ -1497,6 +1757,19 @@ export function CourierCartDetails({
             </div>
           
         </>
+      ) : !paymentMethod || !paymentReference.trim() ? (
+        <div className="mt-8 rounded-xl border border-amber-300 bg-amber-50 p-5">
+          <p role="alert" className="text-sm text-amber-900">
+            {t("paymentDetailsRequired")}
+          </p>
+          <Link
+            href="/panier-coursier/paiement"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary/90"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {t("backToPayment")}
+          </Link>
+        </div>
       ) : (
         <>
           <div className="mt-8 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-primary">
@@ -2625,6 +2898,38 @@ export default function CourierCartProvider({
         }
       }
 
+      try {
+        const savedCheckout = window.localStorage.getItem(CHECKOUT_STORAGE_KEY);
+        if (savedCheckout) {
+          const parsed: unknown = JSON.parse(savedCheckout);
+          if (!isCourierCheckoutState(parsed)) {
+            throw new Error("Saved courier checkout has an invalid format");
+          }
+          if (active) {
+            setContactDetails(parsed.contactDetails);
+            setPaymentMethod(parsed.paymentMethod);
+            setPaymentReference(parsed.paymentReference);
+            setValidatedCheckoutSteps(parsed.validatedCheckoutSteps);
+            setDeliveryStep(parsed.deliveryStep);
+            setDeliveryLocation(parsed.deliveryLocation);
+            setDelivery(parsed.delivery);
+          }
+        }
+      } catch (error) {
+        console.error(
+          "Unable to load courier checkout details from local storage.",
+          error,
+        );
+        try {
+          window.localStorage.removeItem(CHECKOUT_STORAGE_KEY);
+        } catch (cleanupError) {
+          console.error(
+            "Unable to clear invalid courier checkout details from local storage.",
+            cleanupError,
+          );
+        }
+      }
+
       if (active) {
         setIsHydrated(true);
       }
@@ -2643,6 +2948,45 @@ export default function CourierCartProvider({
       console.error("Unable to save the courier cart to local storage.", error);
     }
   }, [items, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      if (items.length === 0) {
+        window.localStorage.removeItem(CHECKOUT_STORAGE_KEY);
+        return;
+      }
+
+      const checkoutState: StoredCourierCheckoutState = {
+        contactDetails,
+        paymentMethod,
+        paymentReference,
+        validatedCheckoutSteps,
+        deliveryStep,
+        deliveryLocation,
+        delivery,
+      };
+      window.localStorage.setItem(
+        CHECKOUT_STORAGE_KEY,
+        JSON.stringify(checkoutState),
+      );
+    } catch (error) {
+      console.error(
+        "Unable to save courier checkout details to local storage.",
+        error,
+      );
+    }
+  }, [
+    contactDetails,
+    delivery,
+    deliveryLocation,
+    deliveryStep,
+    isHydrated,
+    items,
+    paymentMethod,
+    paymentReference,
+    validatedCheckoutSteps,
+  ]);
 
   const setItemProvince = useCallback(
     (slug: string, province: CourierProvince | null) => {
