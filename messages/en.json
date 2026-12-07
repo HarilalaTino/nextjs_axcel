@@ -70,7 +70,7 @@
     "previousStep": "Previous",
     "deliveryTitle": "Delivery",
     "deliveryDescription": "Your file will be delivered within 5 days. Select the delivery location on the map.",
-    "outsideDeliveryZoneNotice": "This location is outside our delivery area. Please contact Axcel Company.",
+    "outsideDeliveryZoneNotice": "This location is outside our delivery area. A courier team will contact you to arrange a delivery location.",
     "deliveryLocation": "Delivery location",
     "deliveryMap": "Delivery location selection map",
     "selectDeliveryLocation": "Click the map to choose a location. Drag to move the map and use + or − to zoom.",

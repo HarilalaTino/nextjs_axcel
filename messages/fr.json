@@ -70,7 +70,7 @@
     "previousStep": "Précédent",
     "deliveryTitle": "Livraison",
     "deliveryDescription": "Votre dossier sera livré dans un délai de 5 jours. Précisez le lieu de livraison sur la carte.",
-    "outsideDeliveryZoneNotice": "La localisation est hors de notre zone de livraison. Veuillez contacter Axcel Company.",
+    "outsideDeliveryZoneNotice": "La localisation est hors de notre zone de livraison. Une équipe de coursier vous contactera pour convenir d'un lieu de livraison.",
     "deliveryLocation": "Lieu de livraison",
     "deliveryMap": "Carte de sélection du lieu de livraison",
     "selectDeliveryLocation": "Cliquez sur la carte pour choisir le lieu. Faites-la glisser pour vous déplacer et utilisez + ou − pour zoomer.",
