@@ -1859,14 +1859,6 @@ export function CourierCartDetails({
                 <p className="text-sm text-slate-600">
                   {t("deliveryDescription")}
                 </p>
-                {isOutsideDeliveryZone && (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900"
-                  >
-                    {t("outsideDeliveryZoneNotice")}
-                  </p>
-                )}
                 <div className="space-y-3">
                   <label className="block text-sm font-medium text-primary">
                     {t("deliveryLocation")}
