@@ -137,6 +137,9 @@ export async function POST(request: NextRequest) {
       courierItemLocations: rawCourierItemLocations,
       deliveryLatitude,
       deliveryLongitude,
+      deliveryBuilding,
+      deliveryLandmark,
+      deliveryNickname,
       deliveryStartTime,
       deliveryEndTime,
       deliveryContactType,
@@ -147,8 +150,13 @@ export async function POST(request: NextRequest) {
     } = body;
 
     const isCourierCart = courierCart === 'true';
+    const requestTypes = typeof requestType === 'string'
+      ? requestType.split(/\r?\n/).map(toSingleLine).filter(Boolean)
+      : Array.isArray(requestType) && requestType.every((item) => typeof item === 'string')
+        ? requestType.map((item) => toSingleLine(item)).filter(Boolean)
+        : [];
 
-    if (!nom || !phone || !requestType || !origin) {
+    if (!nom || !phone || requestTypes.length === 0 || !origin) {
       return NextResponse.json({ error: 'Champs requis manquants.' }, { status: 400 });
     }
 
@@ -173,6 +181,22 @@ export async function POST(request: NextRequest) {
         {
           error: `Tous les champs du panier coursier sont requis. Champs manquants : ${missingCourierFields.join(', ')}.`,
         },
+        { status: 400 },
+      );
+    }
+
+    const invalidDeliveryLocationDetails = [
+      { label: 'bâtiment / maison', value: deliveryBuilding, maxLength: 120 },
+      { label: 'point de repère', value: deliveryLandmark, maxLength: 200 },
+      { label: 'surnom', value: deliveryNickname, maxLength: 80 },
+    ].filter(
+      ({ value, maxLength }) =>
+        value !== undefined &&
+        (typeof value !== 'string' || value.length > maxLength),
+    );
+    if (isCourierCart && invalidDeliveryLocationDetails.length > 0) {
+      return NextResponse.json(
+        { error: 'Les précisions du lieu de livraison sont invalides ou trop longues.' },
         { status: 400 },
       );
     }
@@ -341,7 +365,7 @@ export async function POST(request: NextRequest) {
 
     const originLabel = ORIGIN_LABELS[String(origin)];
 
-    const requestLabel = toSingleLine(requestType);
+    const requestLabel = requestTypes.join(', ');
     const subject = isCourierCart
       ? `Nouvelle demande coursier - ${requestLabel}`
       : `Nouvelle demande de devis - ${requestLabel} (${originLabel})`;
@@ -366,6 +390,9 @@ export async function POST(request: NextRequest) {
         `<li><strong style="color: #ff6341;">${escapeHtml(toSingleLine(location.label))}</strong> — ${escapeHtml(PROVINCE_LABELS[location.province])}${location.commune ? ` — Commune : ${escapeHtml(location.commune)}` : ''}</li>`
       )).join('')}</ul>`
       : '';
+    const safeRequestTypes = `<ul>${requestTypes.map((item) => (
+      `<li>${escapeHtml(item)}</li>`
+    )).join('')}</ul>`;
     const safeCourierRequestTitle = courierItemLocations
       .map((location) => escapeHtml(toSingleLine(location.label)))
       .join(', ');
@@ -375,6 +402,18 @@ export async function POST(request: NextRequest) {
     const deliveryMapUrl = isCourierCart
       ? `https://www.google.com/maps/search/?api=1&query=${deliveryLatitudeNumber.toFixed(6)}%2C${deliveryLongitudeNumber.toFixed(6)}`
       : '';
+    const safeDeliveryBuilding =
+      typeof deliveryBuilding === 'string'
+        ? escapeHtml(toSingleLine(deliveryBuilding))
+        : '';
+    const safeDeliveryLandmark =
+      typeof deliveryLandmark === 'string'
+        ? escapeHtml(toSingleLine(deliveryLandmark))
+        : '';
+    const safeDeliveryNickname =
+      typeof deliveryNickname === 'string'
+        ? escapeHtml(toSingleLine(deliveryNickname))
+        : '';
 
     const html = `
       <div style="font-family: Arial, sans-serif; line-height: 1.7; color: #152039;">
@@ -388,7 +427,7 @@ export async function POST(request: NextRequest) {
         ${isCourierCart ? `<p><strong>Moyen de paiement :</strong> ${paymentMethod === 'mvola' ? 'MVola' : 'Orange Money'}</p><p><strong>Référence de paiement :</strong> ${escapeHtml(paymentReference)}</p>` : ''}
         ${isCourierCart ? `<h3>Localisation par dossier</h3>${safeCourierItemLocations}` : ''}
         ${isCourierCart ? '' : `<p><strong>Origine :</strong> ${escapeHtml(originLabel)}</p>`}
-        <p><strong>Type de demande :</strong> ${escapeHtml(requestLabel)}</p>
+        <p><strong>Type de demande :</strong></p>${safeRequestTypes}
         ${isCourierCart ? '' : `<p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>`}
         ${hasMessage || !isCourierCart
           ? `<p><strong>Message :</strong></p><p>${hasMessage ? safeMessage : 'Aucun message fourni'}</p>`
@@ -396,6 +435,9 @@ export async function POST(request: NextRequest) {
         ${isCourierCart ? `
           <h3>Livraison du dossier</h3>
           <p><strong>Lieu :</strong> <a href="${escapeHtml(deliveryMapUrl)}" target="_blank" rel="noopener noreferrer">Ouvrir la localisation sur Google Maps</a></p>
+          ${safeDeliveryBuilding ? `<p><strong>Bâtiment / maison :</strong> ${safeDeliveryBuilding}</p>` : ''}
+          ${safeDeliveryLandmark ? `<p><strong>Point de repère :</strong> ${safeDeliveryLandmark}</p>` : ''}
+          ${safeDeliveryNickname ? `<p><strong>Surnom :</strong> ${safeDeliveryNickname}</p>` : ''}
           <p><strong>Préférence d'heure :</strong> de ${escapeHtml(deliveryStartTime)} à ${escapeHtml(deliveryEndTime)}</p>
           <p><strong>Contact à la livraison :</strong> ${deliveryContactType === 'self' ? 'Le client' : 'Une autre personne'}</p>
           <p><strong>Nom du contact :</strong> ${escapeHtml(deliveryContactName)}</p>

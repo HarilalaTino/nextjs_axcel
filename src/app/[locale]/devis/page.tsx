@@ -510,7 +510,7 @@ export default function QuotePage() {
     const payload = {
       ...formFields,
       domicilierAxcel: isRegister,
-      demande: selectedRequestLabels.join(', '),
+      demande: selectedRequestLabels,
       origin,
       captchaToken,
     };

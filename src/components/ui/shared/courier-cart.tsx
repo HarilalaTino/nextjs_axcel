@@ -86,8 +86,17 @@ type CourierDeliveryDetails = {
   contactName: string;
   contactPhone: string;
   contactEmail: string;
+  building: string;
+  landmark: string;
+  nickname: string;
   message: string;
 };
+
+type StoredCourierDeliveryDetails = Omit<
+  CourierDeliveryDetails,
+  "building" | "landmark" | "nickname"
+> &
+  Partial<Pick<CourierDeliveryDetails, "building" | "landmark" | "nickname">>;
 
 const EMPTY_COURIER_DELIVERY_DETAILS: CourierDeliveryDetails = {
   startTime: "",
@@ -96,6 +105,9 @@ const EMPTY_COURIER_DELIVERY_DETAILS: CourierDeliveryDetails = {
   contactName: "",
   contactPhone: "",
   contactEmail: "",
+  building: "",
+  landmark: "",
+  nickname: "",
   message: "",
 };
 
@@ -387,7 +399,7 @@ type StoredCourierCheckoutState = {
   validatedCheckoutSteps: CourierCheckoutStep[];
   deliveryStep: CourierDeliveryStep;
   deliveryLocation: CourierDeliveryLocation | null;
-  delivery: CourierDeliveryDetails;
+  delivery: StoredCourierDeliveryDetails;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -433,6 +445,12 @@ function isCourierCheckoutState(
     typeof delivery.contactName === "string" &&
     typeof delivery.contactPhone === "string" &&
     typeof delivery.contactEmail === "string" &&
+    (delivery.building === undefined ||
+      (typeof delivery.building === "string" && delivery.building.length <= 120)) &&
+    (delivery.landmark === undefined ||
+      (typeof delivery.landmark === "string" && delivery.landmark.length <= 200)) &&
+    (delivery.nickname === undefined ||
+      (typeof delivery.nickname === "string" && delivery.nickname.length <= 80)) &&
     typeof delivery.message === "string"
   );
 }
@@ -1368,6 +1386,9 @@ export function CourierCartDetails({
       payload.set("paymentReference", paymentReference.trim());
       payload.set("deliveryLatitude", String(deliveryLocation.latitude));
       payload.set("deliveryLongitude", String(deliveryLocation.longitude));
+      payload.set("deliveryBuilding", delivery.building.trim());
+      payload.set("deliveryLandmark", delivery.landmark.trim());
+      payload.set("deliveryNickname", delivery.nickname.trim());
       payload.set("deliveryStartTime", delivery.startTime);
       payload.set("deliveryEndTime", delivery.endTime);
       payload.set("deliveryContactType", delivery.contactType);
@@ -1855,8 +1876,8 @@ export function CourierCartDetails({
                 </div>
               </>
             ) : (
-              <>
-                <p className="text-sm text-slate-600">
+              <div className="w-full max-w-3xl space-y-6">
+                <p className="text-sm leading-6 text-slate-600">
                   {t("deliveryDescription")}
                 </p>
                 <div className="space-y-3">
@@ -1877,12 +1898,61 @@ export function CourierCartDetails({
                     </p>
                   )}
                 </div>
-                <fieldset className="space-y-2">
+                <section
+                  aria-labelledby="delivery-details-title"
+                  className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5"
+                >
+                  <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3
+                        id="delivery-details-title"
+                        className="text-sm font-semibold text-primary"
+                      >
+                        {t("deliveryDetailsTitle")}
+                      </h3>
+                      <p className="mt-1 text-xs leading-5 text-slate-600">
+                        {t("deliveryDetailsDescription")}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200">
+                      {quoteT("form.optional")}
+                    </span>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    {(
+                      [
+                        ["building", "deliveryBuilding", 120],
+                        ["landmark", "deliveryLandmark", 200],
+                        ["nickname", "deliveryNickname", 80],
+                      ] as const
+                    ).map(([field, labelKey, maxLength]) => (
+                      <label
+                        key={field}
+                        className="block space-y-1.5 text-sm font-medium text-primary"
+                      >
+                        <span>{t(labelKey)}</span>
+                        <input
+                          type="text"
+                          value={delivery[field]}
+                          maxLength={maxLength}
+                          onChange={(event) =>
+                            setDelivery((current) => ({
+                              ...current,
+                              [field]: event.target.value,
+                            }))
+                          }
+                          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </section>
+                <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4 sm:p-5">
                   <legend className="text-sm font-medium text-primary">
                     {t("deliveryTime")}
                   </legend>
-                  <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
-                    <label className="block text-sm text-primary">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm font-medium text-primary">
                       {t("deliveryFrom")}
                       <input
                         type="time"
@@ -1898,7 +1968,7 @@ export function CourierCartDetails({
                         className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
                       />
                     </label>
-                    <label className="block text-sm text-primary">
+                    <label className="block text-sm font-medium text-primary">
                       {t("deliveryUntil")}
                       <input
                         type="time"
@@ -1922,15 +1992,15 @@ export function CourierCartDetails({
                     </p>
                   )}
                 </fieldset>
-                <fieldset className="space-y-3">
+                <fieldset className="space-y-4 rounded-2xl border border-slate-200 p-4 sm:p-5">
                   <legend className="text-sm font-semibold text-primary">
                     {t("deliveryContact")}
                   </legend>
-                  <div className="flex flex-wrap gap-4 text-sm">
+                  <div className="flex flex-wrap gap-3 text-sm">
                     {(["self", "other"] as const).map((contactType) => (
                       <label
                         key={contactType}
-                        className="inline-flex items-center gap-2"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-primary transition hover:border-secondary/50"
                       >
                         <input
                           type="radio"
@@ -1958,7 +2028,7 @@ export function CourierCartDetails({
                       {t("deliveryContactUsesClientInfo")}
                     </p>
                   ) : (
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-4 sm:grid-cols-3">
                       {(
                         [
                           ["contactName", "fullName", "text", "name"],
@@ -1989,7 +2059,7 @@ export function CourierCartDetails({
                     </div>
                   )}
                 </fieldset>
-                <p className="rounded-lg bg-blue-50 p-4 text-sm text-slate-600">
+                <p className="rounded-2xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-slate-600">
                   {t("deliveryNote")}
                 </p>
                 <label className="block text-sm font-medium text-primary">
@@ -2012,7 +2082,7 @@ export function CourierCartDetails({
                     rows={4}
                     maxLength={2000}
                     placeholder={quoteT("form.messagePlaceholder")}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-secondary focus:ring-2 focus:ring-secondary/20"
                   />
                 </label>
                 <div className="max-w-full overflow-hidden">
@@ -2029,24 +2099,24 @@ export function CourierCartDetails({
                     {t("captchaRequired")}
                   </p>
                 )}
-              </>
+              </div>
             )}
             {submitError && (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="max-w-3xl text-sm text-red-600">
                 {submitError}
               </p>
             )}
             {submitted && (
-              <p role="status" className="text-sm text-green-700">
+              <p role="status" className="max-w-3xl text-sm text-green-700">
                 {t("submitSuccess")}
               </p>
             )}
             {deliveryStep === "delivery" && (
-              <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex w-full max-w-3xl flex-col gap-3 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setDeliveryStep("contact")}
-                  className="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50"
+                  className="inline-flex w-full items-center justify-center rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-primary transition hover:bg-slate-50 sm:w-auto"
                 >
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   {t("previousStep")}
@@ -2054,7 +2124,7 @@ export function CourierCartDetails({
                 <button
                   type="submit"
                   disabled={isSubmitting || items.length === 0}
-                  className="inline-flex items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex w-full items-center justify-center rounded-full bg-secondary px-6 py-3 text-sm font-semibold text-white transition hover:bg-secondary/90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   {isSubmitting ? t("submitting") : t("submit")}
                   {!isSubmitting && <ArrowRight className="ml-2 h-4 w-4" />}
@@ -2904,7 +2974,12 @@ export default function CourierCartProvider({
             setValidatedCheckoutSteps(parsed.validatedCheckoutSteps);
             setDeliveryStep(parsed.deliveryStep);
             setDeliveryLocation(parsed.deliveryLocation);
-            setDelivery(parsed.delivery);
+            setDelivery({
+              ...parsed.delivery,
+              building: parsed.delivery.building ?? "",
+              landmark: parsed.delivery.landmark ?? "",
+              nickname: parsed.delivery.nickname ?? "",
+            });
           }
         }
       } catch (error) {
