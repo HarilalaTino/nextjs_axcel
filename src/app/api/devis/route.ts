@@ -358,9 +358,6 @@ export async function POST(request: NextRequest) {
         user: smtpUser,
         pass: smtpPass,
       },
-      tls: {
-        rejectUnauthorized: false,
-      },
     });
 
     const originLabel = ORIGIN_LABELS[String(origin)];
