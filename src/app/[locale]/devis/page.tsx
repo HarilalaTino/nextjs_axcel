@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
@@ -22,6 +22,7 @@ import TopMenu from '@/components/ui/home/top-menu';
 import NavMenu from '@/components/layout/header';
 import { formaterNombre } from '@/utils/hooks';
 import { useCourierCart } from '@/components/ui/shared/courier-cart';
+import { TopCenterNotification } from '@/components/ui/shared/top-center-notification';
 
 type Origin = 'malgache' | 'etranger' | 'non-specifie';
 type SelectableOrigin = Exclude<Origin, 'non-specifie'>;
@@ -365,8 +366,14 @@ export default function QuotePage() {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{
+    status: 'success' | 'error';
+    title: string;
+    message: string;
+  } | null>(null);
   const [captchaError, setCaptchaError] = useState<string | null>(null);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
+  const closeNotification = useCallback(() => setNotification(null), []);
 
   const queryKey = `${requestedType}|${requestedRate}|${requestedSelected}`;
   const [prevQueryKey, setPrevQueryKey] = useState(queryKey);
@@ -423,6 +430,7 @@ export default function QuotePage() {
     }
     setSubmitted(false);
     setError(null);
+    setNotification(null);
   };
 
   const handleDomiciliationDurationChange = (
@@ -431,6 +439,7 @@ export default function QuotePage() {
     setForm((prev) => ({ ...prev, domiciliationDuration }));
     setSubmitted(false);
     setError(null);
+    setNotification(null);
   };
 
   const handleToggleOption = (option: RequestOption) => {
@@ -455,6 +464,7 @@ export default function QuotePage() {
     setFieldErrors((prev) => ({ ...prev, requestType: validateRequests(requestSlugs) ?? undefined }));
     setSubmitted(false);
     setError(null);
+    setNotification(null);
   };
 
   const handleQuantityChange = (
@@ -504,20 +514,39 @@ export default function QuotePage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setNotification(null);
 
     if (showOrigin && origin === ORIGIN_UNSPECIFIED) {
-      setError(t('errors.originRequired'));
+      const message = t('errors.originRequired');
+      setError(message);
+      setNotification({
+        status: 'error',
+        title: t('errors.title'),
+        message,
+      });
       return;
     }
 
     if (!validateForm()) {
-      setError(t('errors.formInvalid'));
+      const message = t('errors.formInvalid');
+      setError(message);
+      setNotification({
+        status: 'error',
+        title: t('errors.title'),
+        message,
+      });
       return;
     }
 
     const captchaToken = recaptchaRef.current?.getValue();
     if (!captchaToken) {
-      setCaptchaError(t('errors.captchaRequired'));
+      const message = t('errors.captchaRequired');
+      setCaptchaError(message);
+      setNotification({
+        status: 'error',
+        title: t('errors.title'),
+        message,
+      });
       return;
     }
     setCaptchaError(null);
@@ -577,6 +606,11 @@ export default function QuotePage() {
       }
 
       setSubmitted(true);
+      setNotification({
+        status: 'success',
+        title: t('success.title'),
+        message: t('success.description'),
+      });
       setForm(getInitialForm([]));
       setOpenCategory(REQUEST_CATALOG[0].key);
       setOrigin(ORIGIN_UNSPECIFIED);
@@ -585,6 +619,11 @@ export default function QuotePage() {
     } catch (submitError) {
       const message = submitError instanceof Error ? submitError.message : t('errors.unknown');
       setError(message);
+      setNotification({
+        status: 'error',
+        title: t('errors.title'),
+        message,
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -602,6 +641,12 @@ export default function QuotePage() {
     <>
       <TopMenu />
       <NavMenu />
+      {notification && (
+        <TopCenterNotification
+          {...notification}
+          onClose={closeNotification}
+        />
+      )}
 
       {/* pb-24 on mobile: keeps the floating scroll-to-top button from hiding the submit button */}
       <main className="overflow-x-hidden bg-slate-50 px-2 pb-24 pt-6 min-[425px]:px-4 sm:px-6 sm:py-12 lg:px-8">
@@ -1115,21 +1160,6 @@ export default function QuotePage() {
                 <div className="min-w-0">
                   <p className="font-semibold">{t('errors.title')}</p>
                   <p className="break-words text-sm">{error}</p>
-                </div>
-              </div>
-            )}
-
-            {submitted && (
-              <div
-                role="status"
-                className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800 min-[425px]:p-4"
-              >
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-semibold">{t('success.title')}</p>
-                  <p className="text-sm">
-                    {t('success.description')}
-                  </p>
                 </div>
               </div>
             )}

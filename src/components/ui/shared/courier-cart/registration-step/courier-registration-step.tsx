@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -20,6 +26,7 @@ import { EMPTY_COURIER_CONTACT_DETAILS } from "../../courier-cart-types";
 import { CourierContactStep } from "./courier-contact-step";
 import { CourierDeliveryStep } from "./courier-delivery-step";
 import { CourierSubmissionDialog } from "./courier-submission-dialog";
+import { TopCenterNotification } from "../../top-center-notification";
 
 export function CourierRegistrationStep() {
   const {
@@ -48,10 +55,16 @@ export function CourierRegistrationStep() {
   const [showCourierLocationsRequired, setShowCourierLocationsRequired] =
     useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [notification, setNotification] = useState<{
+    status: "success" | "error";
+    title: string;
+    message: string;
+  } | null>(null);
   const [submissionResult, setSubmissionResult] = useState<{
     status: "success" | "error";
     message: string;
   } | null>(null);
+  const closeNotification = useCallback(() => setNotification(null), []);
   const total = items.reduce(
     (sum, item) => sum + (getItemTotal(item, getItemProvince(item)) ?? 0),
     0,
@@ -91,28 +104,49 @@ export function CourierRegistrationStep() {
     setSubmitError(null);
     setSubmitted(false);
     setSubmissionResult(null);
+    setNotification(null);
     if (
       !delivery.startTime ||
       !delivery.endTime ||
       delivery.endTime <= delivery.startTime
     ) {
       setDeliveryTimeError(true);
+      setNotification({
+        status: "error",
+        title: t("submissionFailed"),
+        message: t("deliveryTimeRangeInvalid"),
+      });
       return;
     }
     setDeliveryTimeError(false);
     if (!deliveryLocation) {
       setDeliveryLocationError(true);
+      setNotification({
+        status: "error",
+        title: t("submissionFailed"),
+        message: t("deliveryLocationRequired"),
+      });
       return;
     }
     setDeliveryLocationError(false);
     if (missingCourierLocationSlugs.length > 0) {
       setShowCourierLocationsRequired(true);
+      setNotification({
+        status: "error",
+        title: t("submissionFailed"),
+        message: t("courierLocationsRequired"),
+      });
       return;
     }
     setShowCourierLocationsRequired(false);
     const captchaToken = recaptchaRef.current?.getValue();
     if (!captchaToken) {
       setCaptchaError(true);
+      setNotification({
+        status: "error",
+        title: t("submissionFailed"),
+        message: t("captchaRequired"),
+      });
       return;
     }
     setCaptchaError(false);
@@ -208,6 +242,11 @@ export function CourierRegistrationStep() {
       setContactDetails(EMPTY_COURIER_CONTACT_DETAILS);
       recaptchaRef.current?.reset();
       setSubmitted(true);
+      setNotification({
+        status: "success",
+        title: t("submissionSucceeded"),
+        message: serverMessage || t("submitSuccess"),
+      });
       setSubmissionResult({
         status: "success",
         message: serverMessage || t("submitSuccess"),
@@ -216,6 +255,11 @@ export function CourierRegistrationStep() {
       console.error("Unable to submit the courier cart request.", error);
       const message = error instanceof Error ? error.message : t("submitError");
       setSubmitError(message);
+      setNotification({
+        status: "error",
+        title: t("submissionFailed"),
+        message,
+      });
       setSubmissionResult({ status: "error", message });
     } finally {
       setIsSubmitting(false);
@@ -233,11 +277,24 @@ export function CourierRegistrationStep() {
 
   if (items.length === 0) {
     return (
-      <main className="mx-auto w-full max-w-7xl pt-8 pb-12">
-        <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
-          {submitted ? t("submitSuccess") : t("empty")}
-        </p>
-      </main>
+      <>
+        {notification && (
+          <TopCenterNotification
+            {...notification}
+            onClose={closeNotification}
+          />
+        )}
+        <CourierSubmissionDialog
+          isSubmitting={isSubmitting}
+          submissionResult={submissionResult}
+          onReturn={handleSubmissionReturn}
+        />
+        <main className="mx-auto w-full max-w-7xl pt-8 pb-12">
+          <p className="mt-8 rounded-xl border border-slate-200 bg-white px-5 py-8 text-center text-slate-500">
+            {submitted ? t("submitSuccess") : t("empty")}
+          </p>
+        </main>
+      </>
     );
   }
   if (!paymentMethod || !paymentReference.trim()) {
@@ -337,6 +394,12 @@ export function CourierRegistrationStep() {
           </div>
         )}
       </form>
+      {notification && (
+        <TopCenterNotification
+          {...notification}
+          onClose={closeNotification}
+        />
+      )}
       <CourierSubmissionDialog
         isSubmitting={isSubmitting}
         submissionResult={submissionResult}
