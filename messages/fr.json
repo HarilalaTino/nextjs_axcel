@@ -1219,7 +1219,9 @@
       "submit": "Envoyer la demande",
       "submitting": "Envoi en cours...",
       "payDirectly": "Payer directement",
-      "RegisteredOffice": "Domiciliez chez Axcel Company 600 000 Ar pour 6 mois",
+      "RegisteredOffice": "Domiciliez chez Axcel Company",
+      "domiciliationSixMonths": "6 mois — 600 000 Ar",
+      "domiciliationTwelveMonths": "12 mois — 1 200 000 Ar",
       "optional": "Facultatif"
     },
     "errors": {

@@ -1222,6 +1222,8 @@
       "submitting": "Sending...",
       "payDirectly": "Pay directly",
       "RegisteredOffice": "Establish your business address with Axcel Company",
+      "domiciliationSixMonths": "6 months — 600,000 Ar",
+      "domiciliationTwelveMonths": "12 months — 12,000,000 Ar",
       "optional": "Optional"
     },
     "errors": {

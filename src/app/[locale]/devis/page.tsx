@@ -25,6 +25,7 @@ import { useCourierCart } from '@/components/ui/shared/courier-cart';
 
 type Origin = 'malgache' | 'etranger' | 'non-specifie';
 type SelectableOrigin = Exclude<Origin, 'non-specifie'>;
+type DomiciliationDuration = '6' | '12';
 
 const ORIGIN_UNSPECIFIED: Origin = 'non-specifie';
 
@@ -36,7 +37,7 @@ type FormState = {
   requestSlugs: string[];
   quantities: Record<string, number>;
   message: string;
-  isRegister: boolean;
+  domiciliationDuration: DomiciliationDuration | null;
 };
 
 type TextField = 'nom' | 'phone' | 'whatsapp' | 'email' | 'message';
@@ -205,6 +206,11 @@ const REGISTERED_OFFICE_SLUGS = [
   'sole-proprietorship-creation',
 ] as const;
 
+const DOMICILIATION_PRICES: Record<DomiciliationDuration, number> = {
+  '6': 600000,
+  '12': 1200000,
+};
+
 const isRegisteredOfficeAvailable = (slug: string): boolean =>
   REGISTERED_OFFICE_SLUGS.includes(slug as (typeof REGISTERED_OFFICE_SLUGS)[number]);
 
@@ -245,7 +251,7 @@ const getInitialForm = (requestSlugs: string[]): FormState => ({
   requestSlugs,
   quantities: Object.fromEntries(requestSlugs.map((slug) => [slug, 1])),
   message: '',
-  isRegister: false,
+  domiciliationDuration: null,
 });
 
 const getFrenchOptionLabel = (labelKey: string): string => {
@@ -358,7 +364,9 @@ export default function QuotePage() {
     setForm((prev) => ({
       ...prev,
       requestSlugs: query.slugs,
-      isRegister: query.slugs.some(isRegisteredOfficeAvailable) ? prev.isRegister : false,
+      domiciliationDuration: query.slugs.some(isRegisteredOfficeAvailable)
+        ? prev.domiciliationDuration
+        : null,
     }));
     setOpenCategory(query.categoryKey);
     setOrigin(getOriginFromRate(requestedRate) ?? ORIGIN_UNSPECIFIED);
@@ -403,8 +411,10 @@ export default function QuotePage() {
     setError(null);
   };
 
-  const handleToggleRegister = (value: boolean) => {
-    setForm((prev) => ({ ...prev, isRegister: value }));
+  const handleDomiciliationDurationChange = (
+    domiciliationDuration: DomiciliationDuration,
+  ) => {
+    setForm((prev) => ({ ...prev, domiciliationDuration }));
     setSubmitted(false);
     setError(null);
   };
@@ -422,7 +432,9 @@ export default function QuotePage() {
         ...prev.quantities,
         [option.slug]: exists ? prev.quantities[option.slug] ?? 1 : 1,
       },
-      isRegister: requestSlugs.some(isRegisteredOfficeAvailable) ? prev.isRegister : false,
+      domiciliationDuration: requestSlugs.some(isRegisteredOfficeAvailable)
+        ? prev.domiciliationDuration
+        : null,
     }));
     setFieldErrors((prev) => ({ ...prev, requestType: validateRequests(requestSlugs) ?? undefined }));
     setSubmitted(false);
@@ -492,7 +504,7 @@ export default function QuotePage() {
     const {
       requestSlugs: selectedSlugs,
       quantities: selectedQuantities,
-      isRegister,
+      domiciliationDuration,
       ...formFields
     } = form;
     const selectedRequests = ALL_OPTIONS
@@ -506,10 +518,20 @@ export default function QuotePage() {
     const selectedRequestLabels = selectedRequests.map(({ label, quantity, price }) =>
       `${label} (x${quantity})${price ? ` : ${price}` : ''}`,
     );
+    if (domiciliationDuration) {
+      selectedRequestLabels.push(
+        `${t(
+          domiciliationDuration === '6'
+            ? 'form.domiciliationSixMonths'
+            : 'form.domiciliationTwelveMonths',
+        )} : ${formaterNombre(DOMICILIATION_PRICES[domiciliationDuration])} Ar`,
+      );
+    }
 
     const payload = {
       ...formFields,
-      domicilierAxcel: isRegister,
+      domicilierAxcel: domiciliationDuration !== null,
+      domiciliationDuration,
       demande: selectedRequestLabels,
       origin,
       captchaToken,
@@ -868,6 +890,36 @@ export default function QuotePage() {
                                 </tr>
                               );
                             })}
+                            {form.domiciliationDuration && (
+                              <tr>
+                                <td className="px-4 py-3 font-medium">
+                                  {t(
+                                    form.domiciliationDuration === '6'
+                                      ? 'form.domiciliationSixMonths'
+                                      : 'form.domiciliationTwelveMonths',
+                                  )}
+                                </td>
+                                {hasCourierQuantity && (
+                                  <td className="px-4 py-3 text-right" />
+                                )}
+                                <td className="px-4 py-3 text-right">
+                                  {formaterNombre(
+                                    DOMICILIATION_PRICES[
+                                      form.domiciliationDuration
+                                    ],
+                                  )}{' '}
+                                  Ar
+                                </td>
+                                <td className="px-4 py-3 text-right font-semibold">
+                                  {formaterNombre(
+                                    DOMICILIATION_PRICES[
+                                      form.domiciliationDuration
+                                    ],
+                                  )}{' '}
+                                  Ar
+                                </td>
+                              </tr>
+                            )}
                           </tbody>
                         </table>
                       </div>
@@ -875,7 +927,9 @@ export default function QuotePage() {
                         const total = selectedOptions.reduce((sum, option) => {
                           const quantity = form.quantities[option.slug] ?? 1;
                           return sum + (getOptionTotalPrice(option, quantity, origin) ?? 0);
-                        }, 0);
+                        }, form.domiciliationDuration
+                          ? DOMICILIATION_PRICES[form.domiciliationDuration]
+                          : 0);
                         const hasUnpricedOptions = selectedOptions.some((option) => {
                           const quantity = form.quantities[option.slug] ?? 1;
                           return getOptionTotalPrice(option, quantity, origin) === null;
@@ -912,26 +966,44 @@ export default function QuotePage() {
                 </fieldset>
 
                 {showRegisteredOffice && (
-                  <>
-                    <div className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 min-[425px]:gap-4 min-[425px]:px-4 md:col-span-2">
-                      <span className="min-w-0 text-sm font-semibold text-primary">
-                        {t('form.RegisteredOffice')}
-                      </span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={form.isRegister}
-                        onClick={() => handleToggleRegister(!form.isRegister)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${form.isRegister ? 'bg-secondary' : 'bg-slate-300'
-                          }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200 ${form.isRegister ? 'translate-x-6' : 'translate-x-1'
-                            }`}
-                        />
-                      </button>
+                  <fieldset className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 min-[425px]:p-4 md:col-span-2">
+                    <legend className="px-1 text-sm font-semibold text-primary">
+                      {t('form.RegisteredOffice')}
+                    </legend>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {(['6', '12'] as const).map((duration) => {
+                        const selected =
+                          form.domiciliationDuration === duration;
+                        return (
+                          <label
+                            key={duration}
+                            className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm transition ${selected
+                              ? 'border-secondary bg-secondary/5 text-primary'
+                              : 'border-slate-200 text-slate-700 hover:border-secondary/60'
+                              }`}
+                          >
+                            <input
+                              type="radio"
+                              name="domiciliationDuration"
+                              value={duration}
+                              checked={selected}
+                              onChange={() =>
+                                handleDomiciliationDurationChange(duration)
+                              }
+                              className="h-4 w-4 accent-secondary"
+                            />
+                            <span className="font-medium">
+                              {t(
+                                duration === '6'
+                                  ? 'form.domiciliationSixMonths'
+                                  : 'form.domiciliationTwelveMonths',
+                              )}
+                            </span>
+                          </label>
+                        );
+                      })}
                     </div>
-                  </>
+                  </fieldset>
                 )}
 
 

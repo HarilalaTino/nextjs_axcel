@@ -130,6 +130,7 @@ export async function POST(request: NextRequest) {
       message,
       origin,
       domicilierAxcel,
+      domiciliationDuration,
       captchaToken,
       courierCart,
       paymentMethod,
@@ -390,6 +391,10 @@ export async function POST(request: NextRequest) {
     const safeRequestTypes = `<ul>${requestTypes.map((item) => (
       `<li>${escapeHtml(item)}</li>`
     )).join('')}</ul>`;
+    const safeDomiciliationDuration =
+      domiciliationDuration === '6' || domiciliationDuration === '12'
+        ? domiciliationDuration
+        : null;
     const safeCourierRequestTitle = courierItemLocations
       .map((location) => escapeHtml(toSingleLine(location.label)))
       .join(', ');
@@ -425,7 +430,7 @@ export async function POST(request: NextRequest) {
         ${isCourierCart ? `<h3>Localisation par dossier</h3>${safeCourierItemLocations}` : ''}
         ${isCourierCart ? '' : `<p><strong>Origine :</strong> ${escapeHtml(originLabel)}</p>`}
         <p><strong>Type de demande :</strong></p>${safeRequestTypes}
-        ${isCourierCart ? '' : `<p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? 'Oui' : 'Non'}</p>`}
+        ${isCourierCart ? '' : `<p><strong>Domicilier chez Axcel Company :</strong> ${domicilierAxcel ? `Oui${safeDomiciliationDuration ? ` (${safeDomiciliationDuration} mois)` : ''}` : 'Non'}</p>`}
         ${hasMessage || !isCourierCart
           ? `<p><strong>Message :</strong></p><p>${hasMessage ? safeMessage : 'Aucun message fourni'}</p>`
           : ''}
