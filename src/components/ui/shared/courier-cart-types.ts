@@ -66,7 +66,7 @@ export type CourierCartItem = {
 };
 
 export type CourierContactDetails = {
-  nom: string;
+  fullName: string;
   phone: string;
   whatsapp: string;
   email: string;
@@ -77,7 +77,7 @@ export type CourierCheckoutStep = 0 | 1 | 2 | 3;
 export type CourierDeliveryStep = "contact" | "delivery";
 
 export const EMPTY_COURIER_CONTACT_DETAILS: CourierContactDetails = {
-  nom: "",
+  fullName: "",
   phone: "",
   whatsapp: "",
   email: "",

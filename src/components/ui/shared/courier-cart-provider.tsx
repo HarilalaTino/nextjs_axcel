@@ -17,6 +17,7 @@ import {
   CHECKOUT_STORAGE_KEY,
   isCartItem,
   isCourierCheckoutState,
+  normalizeCourierCheckoutState,
 } from "./courier-cart-utils";
 import { CourierCartButton } from "./courier-cart-button";
 import { CourierCartContext } from "./courier-cart-context";
@@ -130,7 +131,9 @@ export default function CourierCartProvider({
       try {
         const savedCheckout = window.localStorage.getItem(CHECKOUT_STORAGE_KEY);
         if (savedCheckout) {
-          const parsed: unknown = JSON.parse(savedCheckout);
+          const parsed = normalizeCourierCheckoutState(
+            JSON.parse(savedCheckout),
+          );
           if (!isCourierCheckoutState(parsed)) {
             throw new Error("Saved courier checkout has an invalid format");
           }

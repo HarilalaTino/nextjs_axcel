@@ -172,6 +172,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function normalizeCourierCheckoutState(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.contactDetails)) return value;
+  const contactDetails = value.contactDetails;
+  if (
+    typeof contactDetails.fullName === "string" ||
+    typeof contactDetails.nom !== "string"
+  ) {
+    return value;
+  }
+  return {
+    ...value,
+    contactDetails: {
+      ...contactDetails,
+      fullName: contactDetails.nom,
+    },
+  };
+}
+
 export function isCourierCheckoutState(
   value: unknown,
 ): value is StoredCourierCheckoutState {
@@ -181,7 +199,7 @@ export function isCourierCheckoutState(
   const deliveryLocation = value.deliveryLocation;
   return (
     isRecord(contactDetails) &&
-    ["nom", "phone", "whatsapp", "email"].every(
+    ["fullName", "phone", "whatsapp", "email"].every(
       (field) => typeof contactDetails[field] === "string",
     ) &&
     (value.paymentMethod === "" ||

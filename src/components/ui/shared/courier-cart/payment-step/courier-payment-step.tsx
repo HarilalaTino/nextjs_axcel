@@ -5,10 +5,14 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { requiresCourierCommune } from "./courier-pricing";
-import { useCourierCart } from "./courier-cart-context";
-import { formatPrice, getItemProvince, getItemTotal } from "./courier-cart-utils";
-import { CourierCheckoutBreadcrumbs } from "./courier-checkout-breadcrumbs";
+import { requiresCourierCommune } from "../../courier-pricing";
+import { useCourierCart } from "../../courier-cart-context";
+import {
+  formatPrice,
+  getItemProvince,
+  getItemTotal,
+} from "../../courier-cart-utils";
+import { CourierCheckoutBreadcrumbs } from "../../courier-checkout-breadcrumbs";
 
 export function CourierPaymentDetails() {
   const {
