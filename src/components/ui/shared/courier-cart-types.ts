@@ -58,6 +58,8 @@ export type CourierCartItem = {
   quantity: number;
   quantityAware: boolean;
   unitPriceAr?: number;
+  additionalUnitPriceAr?: number;
+  fixedFeeAr?: number;
   unitPricesByProvince?: Partial<Record<CourierProvince, number>>;
   pricesByQuantity?: Record<number, number>;
   price?: string;

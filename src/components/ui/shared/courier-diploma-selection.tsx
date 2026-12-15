@@ -14,6 +14,8 @@ type CourierDiplomaOption = {
   price?: string;
   quantityAware?: boolean;
   unitPriceAr?: number;
+  additionalUnitPriceAr?: number;
+  fixedFeeAr?: number;
   unitPricesByProvince?: Partial<Record<CourierProvince, number>>;
   pricesByQuantity?: Record<number, number>;
 };
@@ -38,7 +40,15 @@ const getOptionPrice = (option: CourierDiplomaOption, quantity: number, province
 
   const unitPrice = option.unitPricesByProvince?.[province] ?? option.unitPriceAr;
   if (unitPrice) {
-    return `${(unitPrice * quantity).toLocaleString('fr-FR')} Ar`;
+    const additionalUnitPrice = option.additionalUnitPriceAr ?? unitPrice;
+    const totalPrice =
+      (option.fixedFeeAr ?? 0) +
+      unitPrice +
+      additionalUnitPrice * (quantity - 1);
+    const additionalPriceLabel = option.additionalUnitPriceAr
+      ? ` (${additionalUnitPrice.toLocaleString('fr-FR')} Ar par exemplaire)`
+      : '';
+    return `${totalPrice.toLocaleString('fr-FR')} Ar${additionalPriceLabel}`;
   }
 
   return null;
@@ -114,6 +124,8 @@ export default function CourierDiplomaSelection({
           quantity,
           quantityAware: Boolean(option.quantityAware),
           unitPriceAr: option.unitPriceAr,
+          additionalUnitPriceAr: option.additionalUnitPriceAr,
+          fixedFeeAr: option.fixedFeeAr,
           unitPricesByProvince: option.unitPricesByProvince,
           pricesByQuantity: option.pricesByQuantity,
           price: option.price,

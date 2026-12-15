@@ -73,7 +73,14 @@ export function getItemTotal(
     item.unitPricesByProvince?.[province] ??
     COURIER_PROVINCE_UNIT_PRICES[item.slug]?.[province] ??
     item.unitPriceAr;
-  return unitPrice === undefined ? null : unitPrice * item.quantity;
+  if (unitPrice === undefined) return null;
+  const additionalUnitPrice =
+    item.additionalUnitPriceAr ?? unitPrice;
+  return (
+    (item.fixedFeeAr ?? 0) +
+    unitPrice +
+    additionalUnitPrice * (item.quantity - 1)
+  );
 }
 
 export function getItemProvince(item: CourierCartItem): CourierProvince {
@@ -144,6 +151,9 @@ export function isCartItem(value: unknown): value is CourierCartItem {
     item.quantity >= 1 &&
     typeof item.quantityAware === "boolean" &&
     (item.unitPriceAr === undefined || typeof item.unitPriceAr === "number") &&
+    (item.additionalUnitPriceAr === undefined ||
+      typeof item.additionalUnitPriceAr === "number") &&
+    (item.fixedFeeAr === undefined || typeof item.fixedFeeAr === "number") &&
     (item.unitPricesByProvince === undefined ||
       (typeof item.unitPricesByProvince === "object" &&
         item.unitPricesByProvince !== null &&

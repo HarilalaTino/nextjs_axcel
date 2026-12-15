@@ -44,6 +44,7 @@ export default async function TranslationRetrieval() {
                                         label: translationRetrieval("birthCertificateCopy.label"),
                                         quantityAware: true,
                                         unitPriceAr: 30000,
+                                        additionalUnitPriceAr: 1000,
                                         unitPricesByProvince: COURIER_PROVINCE_UNIT_PRICES["birth-certificate-copy"],
                                     },
                                     {
@@ -51,24 +52,30 @@ export default async function TranslationRetrieval() {
                                         label: translationRetrieval("marriageCertificate.label"),
                                         quantityAware: true,
                                         unitPriceAr: 30000,
+                                        additionalUnitPriceAr: 10000,
                                     },
                                     {
                                         slug: "marriage-certificate-translation",
                                         label: translationRetrieval("marriageCertificateTranslation.label"),
                                         quantityAware: true,
-                                        unitPriceAr: 50000,
+                                        unitPriceAr: 20000,
+                                        additionalUnitPriceAr: 20000,
+                                        fixedFeeAr: 50000,
                                     },
                                     {
                                         slug: "birth-certificate-translation",
                                         label: translationRetrieval("birthCertificateTranslation.label"),
                                         quantityAware: true,
-                                        unitPriceAr: 50000,
+                                        unitPriceAr: 20000,
+                                        additionalUnitPriceAr: 20000,
+                                        fixedFeeAr: 50000,
                                     },
                                     {
                                         slug: "criminal-record-certificate",
                                         label: translationRetrieval("bulletin3.label"),
                                         quantityAware: true,
-                                        pricesByQuantity: { 1: 38000, 2: 46000, 3: 54000 },
+                                        unitPriceAr: 30000,
+                                        additionalUnitPriceAr: 10000,
                                     },
                                     {
                                         slug: "national-id-certification",
@@ -79,8 +86,7 @@ export default async function TranslationRetrieval() {
                                     {
                                         slug: "nationality-certificate-retrieval",
                                         label: translationRetrieval("nationalityCertificateRetrieval.label"),
-                                        quantityAware: true,
-                                        unitPriceAr: 50000,
+                                        unitPriceAr: 20000,
                                     },
                                     {
                                         slug: "recent-commercial-register-extract",
