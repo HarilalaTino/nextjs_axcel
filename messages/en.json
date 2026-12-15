@@ -1211,6 +1211,7 @@
       "requestType": "Request type",
       "label": "Label",
       "quantity": "Quantity",
+      "perMonth": "/ month",
       "unitPrice": "Unit price",
       "lineTotal": "Line total",
       "priceToBeProvided": "Price to be provided",

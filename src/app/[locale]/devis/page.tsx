@@ -46,6 +46,8 @@ type RequestOption = {
   slug: string;
   labelKey: string;
   quantityAware?: boolean;
+  quantityOptions?: readonly number[];
+  unitPriceSuffixKey?: string;
   unitPriceAr?: number;
   pricesByOrigin?: Partial<Record<SelectableOrigin, number>>;
   pricesByQuantity?: Record<number, number>;
@@ -83,7 +85,14 @@ const REQUEST_CATALOG: RequestCategory[] = [
       { slug: 'request-for-vanilla-and-clove-approval', labelKey: 'requestOptions.requestForVanillaAndCloveApproval' },
       { slug: 'mine-declaration-certificate', labelKey: 'requestOptions.mineDeclarationCertificate' },
       { slug: 'wholesale-design', labelKey: 'requestOptions.wholesaleDesign', unitPriceAr: 1300000 },
-      { slug: 'domiciliation', labelKey: 'requestOptions.domiciliation', unitPriceAr: 100000 },
+      {
+        slug: 'domiciliation',
+        labelKey: 'requestOptions.domiciliation',
+        quantityAware: true,
+        quantityOptions: [6, 12],
+        unitPriceAr: 100000,
+        unitPriceSuffixKey: 'form.perMonth',
+      },
     ],
   },
   {
@@ -249,7 +258,12 @@ const getInitialForm = (requestSlugs: string[]): FormState => ({
   whatsapp: '',
   email: '',
   requestSlugs,
-  quantities: Object.fromEntries(requestSlugs.map((slug) => [slug, 1])),
+  quantities: Object.fromEntries(
+    requestSlugs.map((slug) => {
+      const option = ALL_OPTIONS.find((item) => item.slug === slug);
+      return [slug, option?.quantityOptions?.[0] ?? 1];
+    }),
+  ),
   message: '',
   domiciliationDuration: null,
 });
@@ -430,7 +444,9 @@ export default function QuotePage() {
       requestSlugs,
       quantities: {
         ...prev.quantities,
-        [option.slug]: exists ? prev.quantities[option.slug] ?? 1 : 1,
+        [option.slug]: exists
+          ? prev.quantities[option.slug] ?? option.quantityOptions?.[0] ?? 1
+          : option.quantityOptions?.[0] ?? 1,
       },
       domiciliationDuration: requestSlugs.some(isRegisteredOfficeAvailable)
         ? prev.domiciliationDuration
@@ -441,7 +457,12 @@ export default function QuotePage() {
     setError(null);
   };
 
-  const handleQuantityChange = (slug: string, value: number) => {
+  const handleQuantityChange = (
+    slug: string,
+    value: number,
+    quantityOptions?: readonly number[],
+  ) => {
+    if (quantityOptions && !quantityOptions.includes(value)) return;
     const quantity = Math.max(1, Number.isFinite(value) ? Math.round(value) : 1);
     setForm((prev) => ({
       ...prev,
@@ -571,8 +592,8 @@ export default function QuotePage() {
 
   const currentCategory = visibleCategories.find((category) => category.key === openCategory);
   const selectedOptions = ALL_OPTIONS.filter((option) => form.requestSlugs.includes(option.slug));
-  const hasCourierQuantity = selectedOptions.some(
-    (option) => option.categoryKey === 'courier' && option.quantityAware,
+  const hasQuantityAwareOptions = selectedOptions.some(
+    (option) => option.quantityAware,
   );
   const titleKey = showOrigin ? 'title' : 'noCardsTitle';
   const showRegisteredOffice = form.requestSlugs.some(isRegisteredOfficeAvailable);
@@ -778,7 +799,7 @@ export default function QuotePage() {
                             >
                               <span className="min-w-0">
                                   <span className="block">
-                                    {label(option.labelKey)}{displayedUnitPrice ? ` : ${formaterNombre(displayedUnitPrice)} Ar` : ''}
+                                    {label(option.labelKey)}{displayedUnitPrice ? ` : ${formaterNombre(displayedUnitPrice)} Ar${option.unitPriceSuffixKey ? ` ${t(option.unitPriceSuffixKey as never)}` : ''}` : ''}
                                     {option.pricesByOrigin && (
                                       <span className="ml-1 inline-block text-[10px] font-medium text-secondary">
                                         ({t(originRateLabel)})
@@ -787,18 +808,47 @@ export default function QuotePage() {
                                   </span>
                               </span>
                               <span className="flex shrink-0 items-center gap-2">
-                                {currentCategory?.key === 'courier' && option.quantityAware && (
+                                {option.quantityAware && (
                                   <>
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      max={option.pricesByQuantity ? 3 : 100}
-                                      value={quantity}
-                                      onChange={(event) => handleQuantityChange(option.slug, Number(event.target.value))}
-                                      onClick={(event) => event.preventDefault()}
-                                      aria-label={`${label(option.labelKey)} ${courierTranslation('copy')}`}
-                                      className="w-14 rounded-lg border border-slate-200 bg-white pl-4 pr-2 py-1 text-center text-xs text-primary outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
-                                    />
+                                    {option.quantityOptions ? (
+                                      <select
+                                        value={quantity}
+                                        onChange={(event) =>
+                                          handleQuantityChange(
+                                            option.slug,
+                                            Number(event.target.value),
+                                            option.quantityOptions,
+                                          )
+                                        }
+                                        onClick={(event) =>
+                                          event.preventDefault()
+                                        }
+                                        aria-label={`${label(option.labelKey)} ${t('form.quantity')}`}
+                                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-center text-xs text-primary outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                                      >
+                                        {option.quantityOptions.map(
+                                          (quantityOption) => (
+                                            <option
+                                              key={quantityOption}
+                                              value={quantityOption}
+                                            >
+                                              {quantityOption}
+                                            </option>
+                                          ),
+                                        )}
+                                      </select>
+                                    ) : (
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={option.pricesByQuantity ? 3 : 100}
+                                        value={quantity}
+                                        onChange={(event) => handleQuantityChange(option.slug, Number(event.target.value))}
+                                        onClick={(event) => event.preventDefault()}
+                                        aria-label={`${label(option.labelKey)} ${courierTranslation('copy')}`}
+                                        className="w-14 rounded-lg border border-slate-200 bg-white pl-4 pr-2 py-1 text-center text-xs text-primary outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/20"
+                                      />
+                                    )}
                                   </>
                                 )}
                                 <span
@@ -852,9 +902,9 @@ export default function QuotePage() {
                           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                             <tr>
                               <th scope="col" className="px-4 py-3 font-semibold">{t('form.label')}</th>
-                              {hasCourierQuantity && (
+                              {hasQuantityAwareOptions && (
                                 <th scope="col" className="px-4 py-3 text-right font-semibold">
-                                  {courierTranslation('copy')}
+                                  {t('form.quantity')}
                                 </th>
                               )}
                               <th scope="col" className="px-4 py-3 text-right font-semibold">{t('form.unitPrice')}</th>
@@ -870,9 +920,9 @@ export default function QuotePage() {
                               return (
                                 <tr key={option.slug}>
                                   <td className="px-4 py-3 font-medium">{label(option.labelKey)}</td>
-                                  {hasCourierQuantity && (
+                                  {hasQuantityAwareOptions && (
                                     <td className="px-4 py-3 text-right">
-                                      {option.categoryKey === 'courier' && option.quantityAware
+                                      {option.quantityAware
                                         ? quantity
                                         : null}
                                     </td>
@@ -883,7 +933,12 @@ export default function QuotePage() {
                                     </td>
                                   ) : (
                                     <>
-                                      <td className="px-4 py-3 text-right">{formaterNombre(unitPrice)} Ar</td>
+                                      <td className="px-4 py-3 text-right">
+                                        {formaterNombre(unitPrice)} Ar
+                                        {option.unitPriceSuffixKey
+                                          ? ` ${t(option.unitPriceSuffixKey as never)}`
+                                          : ''}
+                                      </td>
                                       <td className="px-4 py-3 text-right font-semibold">{formaterNombre(totalPrice)} Ar</td>
                                     </>
                                   )}
@@ -899,7 +954,7 @@ export default function QuotePage() {
                                       : 'form.domiciliationTwelveMonths',
                                   )}
                                 </td>
-                                {hasCourierQuantity && (
+                                {hasQuantityAwareOptions && (
                                   <td className="px-4 py-3 text-right" />
                                 )}
                                 <td className="px-4 py-3 text-right">
